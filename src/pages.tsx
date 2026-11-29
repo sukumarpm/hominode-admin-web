@@ -232,7 +232,7 @@ export function V2BillTableAmount({ data }: { data: Data }) {
   );
 }
 
-function V2BillInformation({ data, recordId }: { data: Data; recordId: string }) {
+export function V2BillInformation({ data, recordId }: { data: Data; recordId: string }) {
   const lines = Array.isArray(data.chargeLines) ? data.chargeLines : [];
   return (
     <section className="bill-detail-section" aria-label="Bill information">

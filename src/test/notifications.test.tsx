@@ -232,3 +232,30 @@ it('does not subscribe without an authorized Admin community', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('authorized Community Admin');
   expect(mocks.listeners).toHaveLength(0);
 });
+
+it.each(['sent', 'no_devices', 'failed'])(
+  'shows canonical visitor approval requests independently of push status %s',
+  async (deliveryStatus) => {
+    mount();
+    emit({
+      communityId: 'community-1',
+      recipientId: 'admin-1',
+      audience: 'admin',
+      role: 'admin',
+      appId: 'admin',
+      type: 'visitor',
+      eventType: 'visitor_approval_requested',
+      title: 'Visitor approval requested',
+      message: 'Guest’s visit request needs Admin approval.',
+      isRead: false,
+      deliveryStatus,
+      sourceEntityId: 'visitor-1',
+      data: { visitorId: 'visitor-1', status: 'expected' },
+      createdAt: new Date('2026-11-16T08:00:00Z'),
+    });
+    expect(screen.getByRole('article', { name: 'Visitor approval requested' })).toBeInTheDocument();
+    expect(screen.getByText('Guest’s visit request needs Admin approval.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(await screen.findByText('Read')).toBeInTheDocument();
+  },
+);

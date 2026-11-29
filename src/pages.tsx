@@ -210,6 +210,19 @@ export function DetailFields({ data, visitorZone }: { data: Data; visitorZone?: 
   );
 }
 
+export function V2BillTableAmount({ data }: { data: Data }) {
+  if (!hasValidV2BillFinancials(data)) {
+    return <span role="status">Financial details unavailable</span>;
+  }
+  const outstanding = data.outstandingAmountMinor as number;
+  return (
+    <div className="billing-table-amount">
+      <strong>{formatInrMinorUnits(data.amountMinor)}</strong>
+      <small>{outstanding > 0 ? `Outstanding: ${formatInrMinorUnits(outstanding)}` : 'Paid in full'}</small>
+    </div>
+  );
+}
+
 export function V2BillFinancialSummary({
   data,
   compact = false,
@@ -552,7 +565,9 @@ function ScopedModule({
       }
       : resource;
   const base = pageBase(s);
-  const title = routeName === 'requests' ? 'Service Requests' : labels[module];
+  const title = module === 'billing' && s.role === 'admin' ? 'Billing'
+    : routeName === 'requests' && s.role === 'resident' ? 'Service Requests'
+    : labels[module];
   const showCards =
     s.role === 'resident' ||
     ['facilities', 'notices', 'events', 'community', 'buildings'].includes(module);
@@ -633,6 +648,11 @@ function ScopedModule({
           {module === 'billing' && (
             <Link className="outline-link" to={base + 'payments'}>
               Payments <ArrowRight size={16} />
+            </Link>
+          )}
+          {module === 'payments' && s.role === 'admin' && (
+            <Link className="outline-link" to={base + 'billing'}>
+              Billing <ArrowRight size={16} />
             </Link>
           )}
           {module === 'billing' && s.role === 'admin' && (
@@ -1132,7 +1152,7 @@ function ScopedModule({
                             '—'
                           )
                         ) : module === 'billing' && isV2Bill(row.data) ? (
-                          <V2BillFinancialSummary data={row.data} compact />
+                          <V2BillTableAmount data={row.data} />
                         ) : module === 'visitors' ? (
                           <><span>Host: {String(row.data.hostName ?? row.data.residentName ?? 'Resident')} · {String(row.data.flatLabel ?? row.data.flatId ?? '')}</span><small>Expected: {communityDate(row.data.expectedArrival ?? row.data.expectedTime, s.community?.data.timeZone)}</small></>
                         ) : ['billing', 'payments'].includes(module) ? (
@@ -2027,7 +2047,8 @@ function RecordDetails({
   );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
-    [receipt, setReceipt] = useState('');
+    [receipt, setReceipt] = useState(''),
+    [officialReceipt, setOfficialReceipt] = useState<Data | null>(null);
   useEffect(
     () => () => {
       if (receipt) URL.revokeObjectURL(receipt);
@@ -2084,6 +2105,19 @@ function RecordDetails({
             canReview={s.role === 'admin'}
             busy={busy}
             receipt={receipt}
+            officialReceipt={officialReceipt}
+            onViewOfficialReceipt={() =>
+              void perform(async () => {
+                if (!isV2PaymentProof(d) || d.status !== 'completed' || !str(d.transactionId)) return;
+                await currentAuthority(s);
+                const value = await call<unknown>('getResidentBillingV2Receipt', {
+                  transactionId: str(d.transactionId),
+                });
+                if (!value || typeof value !== 'object' || Array.isArray(value))
+                  throw new Error('The verified receipt response is invalid.');
+                setOfficialReceipt(value as Data);
+              })
+            }
             onViewReceipt={() =>
               void perform(async () => {
                 const blob = await receiptBlob(s, str(d.receiptPath));

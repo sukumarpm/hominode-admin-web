@@ -240,6 +240,8 @@ export function PaymentReviewSection({
   busy,
   receipt,
   onViewReceipt,
+  officialReceipt = null,
+  onViewOfficialReceipt = () => undefined,
   onVerify,
   onReject,
 }: {
@@ -249,6 +251,8 @@ export function PaymentReviewSection({
   busy: boolean;
   receipt: string;
   onViewReceipt: () => void;
+  officialReceipt?: Data | null;
+  onViewOfficialReceipt?: () => void;
   onVerify: (confirmedAmountMinor?: number) => void | Promise<void>;
   onReject: (reason: string) => void;
 }) {
@@ -290,6 +294,38 @@ export function PaymentReviewSection({
   return (
     <section className="payment-review-section" aria-label="Payment review">
       <PaymentReviewDetails data={data} paymentId={paymentId} />
+      {isV2 && str(data.status) === 'completed' && str(data.transactionId) && canReview && (
+        <button type="button" onClick={onViewOfficialReceipt} disabled={busy}>
+          View verified payment receipt
+        </button>
+      )}
+      {officialReceipt && (
+        <article className="resident-v2-receipt-paper admin-v2-receipt-paper">
+          <header><div className="resident-v2-receipt-brand">HOMINODE</div><div>
+            <span>Verified Payment Receipt</span>
+            <h2>{str(officialReceipt.receiptId)}</h2>
+          </div></header>
+          <h3>{str((officialReceipt.community as Data | undefined)?.name) || 'Community'}</h3>
+          <dl className="resident-v2-receipt-details">
+            <ReviewReceiptRow label="Resident" value={str((officialReceipt.resident as Data | undefined)?.name) || 'Not recorded'} />
+            <ReviewReceiptRow label="Unit" value={str((officialReceipt.resident as Data | undefined)?.unit) || 'Not recorded'} />
+            <ReviewReceiptRow label="Amount received" value={`INR ${(Number(officialReceipt.moneyReceivedMinor) / 100).toFixed(2)}`} />
+            <ReviewReceiptRow label="Payment method" value={paymentMethodLabel(officialReceipt.method)} />
+            <ReviewReceiptRow label="Reference" value={str(officialReceipt.paymentReference) || 'Not provided'} />
+            <ReviewReceiptRow label="Verified by" value={str((officialReceipt.confirmation as Data | undefined)?.verifiedBy)} />
+          </dl>
+          <h3>Allocations from this payment</h3>
+          {Array.isArray(officialReceipt.allocations) && officialReceipt.allocations.map((item, index) => {
+            const allocation = item as Data;
+            return <p key={index}>{str(allocation.billId)} · INR {(Number(allocation.amountMinor) / 100).toFixed(2)}</p>;
+          })}
+          {Number((officialReceipt.laterAdjustments as Data | undefined)?.reversedAllocationMinor) > 0 &&
+            <p role="status">This settlement has later reversals. It records the original receipt amount.</p>}
+          <div className="resident-v2-receipt-signature">Community Admin signature / stamp (optional)<br />________________________________</div>
+          <p>System-generated digital receipt. No physical signature is required.</p>
+          <button type="button" className="resident-v2-receipt-print" onClick={() => window.print()}>Print / Download PDF</button>
+        </article>
+      )}
       {showReceiptButton && (
         <button type="button" onClick={onViewReceipt} disabled={busy}>
           View receipt
@@ -422,4 +458,8 @@ export function PaymentReviewSection({
       )}
     </section>
   );
+}
+
+function ReviewReceiptRow({ label, value }: { label: string; value: string }) {
+  return <div><dt>{label}</dt><dd>{value}</dd></div>;
 }

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { App } from '../App';
-import { V2BillTableAmount } from '../pages';
+import { V2BillInformation, V2BillTableAmount, readablePaymentReference } from '../pages';
 import { AuthContext, type AuthState } from '../session';
 import { APP_ROLE } from '../role';
 import { makeSession } from './fixtures';
@@ -57,6 +57,31 @@ function mount(url = path('visitors'), overrides: Partial<AuthState> = {}) {
   return { router, value, ...view };
 }
 beforeEach(() => vi.clearAllMocks());
+it('abbreviates only payment list references, not external transaction numbers', () => {
+  expect(readablePaymentReference('recurring_012345678901234567890abcdef', 'recurring_012345678901234567890abcdef'))
+    .toBe('Payment · 90abcdef');
+  expect(readablePaymentReference('UTR-20261129-001', 'payment-abc')).toBe('UTR-20261129-001');
+});
+
+it('shows structured bill details and keeps the full internal bill ID', () => {
+  render(<V2BillInformation
+    recordId="additional_test_record_123"
+    data={{
+      schemaVersion: 2,
+      billingPeriod: '2026-11',
+      flatLabel: 'N014',
+      reason: 'Water charge',
+      chargeLines: [{ label: 'Water', amountMinor: 100 }],
+    }}
+  />);
+  expect(screen.getByRole('region', { name: 'Bill information' })).toBeInTheDocument();
+  expect(screen.getByText('2026-11')).toBeInTheDocument();
+  expect(screen.getByText('Water')).toBeInTheDocument();
+  expect(screen.getByText('₹1.00')).toBeInTheDocument();
+  expect(screen.getByText('additional_test_record_123')).toBeInTheDocument();
+});
+
+
 it('renders compact Billing V2 total and remaining amount without a full breakdown', () => {
   const data = {
     schemaVersion: 2,

@@ -33,7 +33,6 @@ export const adminNav: Navigation[] = [
   { path: 'visitors', label: 'Visitors', icon: UserRound },
   { path: 'deliveries', label: 'Deliveries', icon: Truck },
   { path: 'complaints', label: 'Complaints', icon: TriangleAlert },
-  { path: 'requests', label: 'Service Requests', icon: Wrench },
   { path: 'facilities', label: 'Facilities', icon: CalendarDays },
   { path: 'billing', label: 'Billing', icon: WalletCards },
   { path: 'payments', label: 'Payments', icon: WalletCards },

@@ -6216,9 +6216,10 @@ img.avatar {
   color: #991b1b;
 }
 .account-deletion-page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: clamp(16px, 3vw, 32px);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 .account-deletion-heading {
   display: flex;
@@ -6362,3 +6363,117 @@ img.avatar {
 .moderation-console .moderation-search p {flex-basis:100%; margin:0; color:var(--muted, #64748b); font-size:.875rem;}
 .moderation-console .moderation-section-heading {flex-wrap:wrap;}
 .moderation-console .moderation-pagination span {font-size:.875rem; color:var(--muted, #64748b);}
+
+
+/* Align the specialized account deletion workflow with Admin page framing. */
+.account-deletion-heading.page-header {
+  margin: 8px 0 26px;
+}
+.account-deletion-heading.page-header > div:first-child {
+  min-width: 0;
+}
+.account-deletion-summary {
+  margin-bottom: 18px;
+}
+.account-deletion-page .account-deletion-list {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.account-deletion-page .account-deletion-card {
+  background: #fafdff;
+  border-color: var(--line);
+}
+.account-deletion-page > .empty-state,
+.account-deletion-page > [role="status"] {
+  margin-top: 20px;
+}
+@media (max-width: 760px) {
+  .account-deletion-heading.page-header { align-items: stretch; }
+  .account-deletion-page .account-deletion-list { padding: 12px; }
+}
+
+/* Isolated V2 billing details: financial data remains unchanged. */
+dialog.billing-details-dialog {
+  width: min(700px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+dialog.billing-details-dialog .bill-detail-section,
+dialog.billing-details-dialog .v2-bill-summary {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  margin: 16px 0;
+  background: #fff;
+}
+dialog.billing-details-dialog .bill-detail-section h3,
+dialog.billing-details-dialog .v2-bill-summary h3 {
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+dialog.billing-details-dialog .bill-detail-grid,
+dialog.billing-details-dialog .v2-bill-balances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+  margin: 0;
+}
+dialog.billing-details-dialog .bill-detail-grid > div,
+dialog.billing-details-dialog .v2-bill-balances > div {
+  min-width: 0;
+}
+dialog.billing-details-dialog dt {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+dialog.billing-details-dialog dd {
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+dialog.billing-details-dialog .v2-bill-summary .v2-bill-period {
+  display: none;
+}
+dialog.billing-details-dialog .v2-bill-charge-lines {
+  display: none;
+}
+dialog.billing-details-dialog .bill-detail-identifier {
+  margin-top: 14px;
+  font-size: 12px;
+}
+dialog.billing-details-dialog .bill-detail-identifier code {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+dialog.billing-details-dialog .bill-detail-charges {
+  margin-top: 18px;
+}
+dialog.billing-details-dialog .bill-detail-charges ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+dialog.billing-details-dialog .bill-detail-charges li {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+dialog.billing-details-dialog .bill-detail-charges li span {
+  overflow-wrap: anywhere;
+}
+dialog.billing-details-dialog .v2-bill-balances > div:last-child {
+  background: #edf5ff;
+  border-radius: 10px;
+  padding: 12px;
+}
+@media (max-width: 540px) {
+  dialog.billing-details-dialog .bill-detail-grid,
+  dialog.billing-details-dialog .v2-bill-balances { grid-template-columns: 1fr; }
+}

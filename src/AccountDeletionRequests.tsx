@@ -265,7 +265,7 @@ function CommunityDeletionRequests() {
 
   return (
     <section className="account-deletion-page">
-      <header className="account-deletion-heading">
+      <header className="account-deletion-heading page-header">
         <div>
           <p className="eyebrow">{session?.community?.name || 'Community'}</p>
           <h1>Account deletion requests</h1>
@@ -295,6 +295,15 @@ function CommunityDeletionRequests() {
           </button>
         </div>
       </header>
+      <div className="module-summary account-deletion-summary" aria-label="Deletion request summary">
+        <span><strong>{loading ? '…' : requests.length}</strong> Total requests</span>
+        <span>
+          <strong>{loading ? '…' : requests.filter((request) => request.status !== 'completed').length}</strong>
+          Not completed
+        </span>
+        <span><strong>{loading ? '…' : requests.filter((request) => request.status === 'completed').length}</strong> Completed</span>
+        <span className="summary-note">{session?.community?.name || 'Community'}</span>
+      </div>
       {success && (
         <p role="status" className="success-state">
           {success}

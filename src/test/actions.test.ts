@@ -66,6 +66,7 @@ vi.mock('firebase/storage', () => ({
   getDownloadURL: m.downloadUrl,
   deleteObject: m.deleteObject,
   getBlob: vi.fn(),
+  getMetadata: vi.fn(),
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -1410,4 +1411,22 @@ describe('recipient-scoped notification updates', () => {
       'permission-denied',
     );
   });
+});
+
+it('receipt preview rejects unrelated paths and mismatched Storage provenance without reading bytes', async () => {
+  const {receiptBlob}=await import('../actions');
+  const {getBlob,getMetadata}=await import('firebase/storage');
+  const session=makeSession('resident');
+  const path='payment_receipts/community-1/bill-1/resident-1/proof-1.jpg';
+  const payment={communityId:'community-1',billId:'bill-1',residentId:'resident-1',receiptGeneration:'123'};
+  await expect(receiptBlob(session,path.replace('proof-1','other'),'proof-1',payment)).rejects.toThrow('does not match');
+  expect(getBlob).not.toHaveBeenCalled();
+  vi.mocked(getMetadata).mockResolvedValue({fullPath:path,generation:'123',size:10,contentType:'image/jpeg',
+    customMetadata:{paymentId:'other',communityId:'community-1',billId:'bill-1',residentUid:'resident-1'}} as never);
+  await expect(receiptBlob(session,path,'proof-1',payment)).rejects.toThrow('provenance');
+  expect(getBlob).not.toHaveBeenCalled();
+  vi.mocked(getMetadata).mockResolvedValue({fullPath:path,generation:'123',size:10,contentType:'image/jpeg',
+    customMetadata:{paymentId:'proof-1',communityId:'community-1',billId:'bill-1',residentUid:'resident-1'}} as never);
+  await receiptBlob(session,path,'proof-1',payment);
+  expect(getBlob).toHaveBeenCalledWith(path,10*1024*1024);
 });

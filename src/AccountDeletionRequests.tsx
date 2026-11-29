@@ -1,3 +1,4 @@
+import { trapDialogFocus } from './components';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from './firebase';
 import { useAuth } from './session';
@@ -164,6 +165,14 @@ function CommunityDeletionRequests() {
   const [actionError, setActionError] = useState('');
   const [selected, setSelected] = useState<DeletionRequest | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const detailDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (selected && detailDialog.current) {
+      detailDialog.current.showModal();
+      detailDialog.current.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+      detailDialog.current.scrollTop = 0;
+    }
+  }, [selected]);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -295,13 +304,25 @@ function CommunityDeletionRequests() {
           </button>
         </div>
       </header>
-      <div className="module-summary account-deletion-summary" aria-label="Deletion request summary">
-        <span><strong>{loading ? '…' : requests.length}</strong> Total requests</span>
+      <div
+        className="module-summary account-deletion-summary"
+        aria-label="Deletion request summary"
+      >
         <span>
-          <strong>{loading ? '…' : requests.filter((request) => request.status !== 'completed').length}</strong>
+          <strong>{loading ? '…' : requests.length}</strong> Total requests
+        </span>
+        <span>
+          <strong>
+            {loading ? '…' : requests.filter((request) => request.status !== 'completed').length}
+          </strong>
           Not completed
         </span>
-        <span><strong>{loading ? '…' : requests.filter((request) => request.status === 'completed').length}</strong> Completed</span>
+        <span>
+          <strong>
+            {loading ? '…' : requests.filter((request) => request.status === 'completed').length}
+          </strong>{' '}
+          Completed
+        </span>
         <span className="summary-note">{session?.community?.name || 'Community'}</span>
       </div>
       {success && (
@@ -477,116 +498,176 @@ function CommunityDeletionRequests() {
         />
       )}
       {selected && (
-        <div className="account-deletion-overlay" role="presentation">
-          <section
-            className="account-deletion-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="deletion-review-title"
-          >
-            <h2 id="deletion-review-title">
-              {reviewing ? 'Record review finding' : 'Request details'}
-            </h2>
-            <div className="account-deletion-detail-section">
-              <h3>Request information</h3>
-              <dl className="account-deletion-detail-grid">
-                <div className="account-deletion-detail-wide">
-                  <dt>Request ID</dt><dd><code>{selected.requestId}</code></dd>
+        <dialog
+          ref={detailDialog}
+          onKeyDown={trapDialogFocus}
+          onCancel={(event) => {
+            if (saving) event.preventDefault();
+            else setSelected(null);
+          }}
+          className="account-deletion-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="deletion-review-title"
+        >
+          <h2 id="deletion-review-title" tabIndex={-1}>
+            {reviewing ? 'Record review finding' : 'Request details'}
+          </h2>
+          <div className="account-deletion-detail-section">
+            <h3>Request information</h3>
+            <dl className="account-deletion-detail-grid">
+              <div className="account-deletion-detail-wide">
+                <dt>Request ID</dt>
+                <dd>
+                  <code>{selected.requestId}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Request date</dt>
+                <dd>{dateLabel(selected.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Current status</dt>
+                <dd>{deletionStatusLabel(selected.status)}</dd>
+              </div>
+              {Boolean(selected.completedAt) && (
+                <div>
+                  <dt>Completed at</dt>
+                  <dd>{dateLabel(selected.completedAt)}</dd>
                 </div>
-                <div><dt>Request date</dt><dd>{dateLabel(selected.createdAt)}</dd></div>
-                <div><dt>Current status</dt><dd>{deletionStatusLabel(selected.status)}</dd></div>
-                {Boolean(selected.completedAt) && (
-                  <div><dt>Completed at</dt><dd>{dateLabel(selected.completedAt)}</dd></div>
-                )}
-                {selected.status !== 'completed' && (
-                  <div><dt>Review queue status</dt><dd>{selected.reviewStatus || 'Unknown'}</dd></div>
-                )}
-              </dl>
-            </div>
-            <div className="account-deletion-detail-section">
-              <h3>Resident &amp; community</h3>
-              <dl className="account-deletion-detail-grid">
-                <div><dt>Resident</dt><dd>{
-                  selected.residentProfileStatus === 'verified' ||
+              )}
+              {selected.status !== 'completed' && (
+                <div>
+                  <dt>Review queue status</dt>
+                  <dd>{selected.reviewStatus || 'Unknown'}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className="account-deletion-detail-section">
+            <h3>Resident &amp; community</h3>
+            <dl className="account-deletion-detail-grid">
+              <div>
+                <dt>Resident</dt>
+                <dd>
+                  {selected.residentProfileStatus === 'verified' ||
                   selected.residentProfileStatus === 'retained_after_deletion'
                     ? selected.resident?.displayName || 'Name not provided'
-                    : 'Identity verification required'
-                }</dd></div>
-                <div><dt>Unit / apartment</dt><dd>{selected.resident?.unit || 'Not provided'}</dd></div>
-                <div><dt>Community</dt><dd>{selected.communityName || selected.communityId || 'Not provided'}</dd></div>
-                {Boolean(selected.resident?.phoneNumber) && (
-                  <div><dt>Phone</dt><dd>{selected.resident?.phoneNumber}</dd></div>
-                )}
-                {selected.resident?.residentType && (
-                  <div><dt>Resident role</dt><dd>{residentRoleLabel(selected.resident.residentType)}</dd></div>
-                )}
-              </dl>
-            </div>
-            <div className="account-deletion-detail-section">
-              <h3>Financial review &amp; dependencies</h3>
-              <dl className="account-deletion-detail-grid">
-                <div className="account-deletion-detail-wide"><dt>Outstanding dues / settlement</dt><dd>{financialLabel(selected)}</dd></div>
-                {(selected.financialReviewRequired ||
-                  selected.financialReviewStatus !== 'NOT_REQUIRED') && (
-                  <div className="account-deletion-detail-wide"><dt>Financial verification status</dt><dd>{
-                    financialVerificationLabel(selected.financialReviewStatus, selected.status === 'completed')
-                  }</dd></div>
-                )}
-                <div><dt>Previous Admin finding</dt><dd>{selected.reviewFinding || 'None recorded'}</dd></div>
-                <div><dt>Previous review timestamp</dt><dd>{dateLabel(selected.reviewedAt)}</dd></div>
-                <div className="account-deletion-detail-wide"><dt>Previous review note</dt><dd>{selected.reviewNote || 'None recorded'}</dd></div>
-                <div className="account-deletion-detail-wide"><dt>Unresolved dependencies</dt><dd>{
-                  selected.unresolvedDependencies?.length
+                    : 'Identity verification required'}
+                </dd>
+              </div>
+              <div>
+                <dt>Unit / apartment</dt>
+                <dd>{selected.resident?.unit || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt>Community</dt>
+                <dd>{selected.communityName || selected.communityId || 'Not provided'}</dd>
+              </div>
+              {Boolean(selected.resident?.phoneNumber) && (
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{selected.resident?.phoneNumber}</dd>
+                </div>
+              )}
+              {selected.resident?.residentType && (
+                <div>
+                  <dt>Resident role</dt>
+                  <dd>{residentRoleLabel(selected.resident.residentType)}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className="account-deletion-detail-section">
+            <h3>Financial review &amp; dependencies</h3>
+            <dl className="account-deletion-detail-grid">
+              <div className="account-deletion-detail-wide">
+                <dt>Outstanding dues / settlement</dt>
+                <dd>{financialLabel(selected)}</dd>
+              </div>
+              {(selected.financialReviewRequired ||
+                selected.financialReviewStatus !== 'NOT_REQUIRED') && (
+                <div className="account-deletion-detail-wide">
+                  <dt>Financial verification status</dt>
+                  <dd>
+                    {financialVerificationLabel(
+                      selected.financialReviewStatus,
+                      selected.status === 'completed',
+                    )}
+                  </dd>
+                </div>
+              )}
+              {selected.status !== 'completed' && (
+                <div>
+                  <dt>Review due</dt>
+                  <dd>{dateLabel(selected.reviewDueAt)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Previous Admin finding</dt>
+                <dd>{selected.reviewFinding || 'None recorded'}</dd>
+              </div>
+              <div>
+                <dt>Previous review timestamp</dt>
+                <dd>{dateLabel(selected.reviewedAt)}</dd>
+              </div>
+              <div className="account-deletion-detail-wide">
+                <dt>Previous review note</dt>
+                <dd>{selected.reviewNote || 'None recorded'}</dd>
+              </div>
+              <div className="account-deletion-detail-wide">
+                <dt>Unresolved dependencies</dt>
+                <dd>
+                  {selected.unresolvedDependencies?.length
                     ? selected.unresolvedDependencies.join(' · ')
-                    : 'None returned'
-                }</dd></div>
-              </dl>
-            </div>
-            <AssistedDetails request={selected} />
-            {reviewing && (
-              <>
-                <label>Financial handover note</label>
-                {canVerifyHandover(selected) && (
+                    : 'None returned'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <AssistedDetails request={selected} />
+          {reviewing && (
+            <>
+              {canVerifyHandover(selected) && (
+                <p>
+                  <strong>Zero dues confirmed.</strong> Verification is tied to the current
+                  financial records; any change requires a refreshed review.
+                </p>
+              )}
+              {selected.financialEvidence?.outstandingMinor !== undefined &&
+                selected.financialEvidence.outstandingMinor > 0 && (
                   <p>
-                    <strong>Zero dues confirmed.</strong> Verification is tied to the current
-                    financial records; any change requires a refreshed review.
+                    <strong>Outstanding dues:</strong> settle them before financial verification.
+                    This review cannot reject or cancel deletion.
                   </p>
                 )}
-                {selected.financialEvidence?.outstandingMinor !== undefined &&
-                  selected.financialEvidence.outstandingMinor > 0 && (
-                    <p>
-                      <strong>Outstanding dues:</strong> settle them before financial verification.
-                      This review cannot reject or cancel deletion.
-                    </p>
-                  )}
-                <label>
-                  Financial handover note (at least 10 characters)
-                  <textarea
-                    value={note}
-                    disabled={saving}
-                    onChange={(event) => setNote(event.target.value)}
-                    rows={4}
-                  />
-                </label>
-                {actionError && <p role="alert">{actionError}</p>}
-              </>
-            )}
-            <div className="account-deletion-actions">
-              <button className="secondary" onClick={() => setSelected(null)} disabled={saving}>
-                Close
+              <label>
+                Financial handover note (at least 10 characters)
+                <textarea
+                  value={note}
+                  disabled={saving}
+                  onChange={(event) => setNote(event.target.value)}
+                  rows={4}
+                />
+              </label>
+              {actionError && <p role="alert">{actionError}</p>}
+            </>
+          )}
+          <div className="account-deletion-actions">
+            <button className="secondary" onClick={() => setSelected(null)} disabled={saving}>
+              Close
+            </button>
+            {reviewing && (
+              <button
+                className="primary"
+                onClick={() => void saveFinding()}
+                disabled={saving || note.trim().length < 10 || !canVerifyHandover(selected)}
+              >
+                {saving ? 'Verifying...' : 'Verify handover'}
               </button>
-              {reviewing && (
-                <button
-                  className="primary"
-                  onClick={() => void saveFinding()}
-                  disabled={saving || note.trim().length < 10 || !canVerifyHandover(selected)}
-                >
-                  {saving ? 'Verifying...' : 'Verify handover'}
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
+            )}
+          </div>
+        </dialog>
       )}
     </section>
   );

@@ -290,7 +290,7 @@ describe('Admin Web Billing V2 bill foundation', () => {
 
   it('shows the V2 offline-payment action without invoking the V1 RecordPaymentPanel', async () => {
     renderBilling([row(validV2())]);
-    expect(screen.getAllByText('₹2,500.00')).toHaveLength(2);
+    expect(screen.getAllByText('₹2,500.00')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /View September maintenance/ }));
     expect(await screen.findByRole('button', { name: 'Record Offline Payment' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record Payment' })).toBeNull();

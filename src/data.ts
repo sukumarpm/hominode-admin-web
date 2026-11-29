@@ -88,7 +88,7 @@ export function querySpec(s: Session, m: Module): Spec {
     return { collection: 'events_announcements', filters, announcementFeed: 'admin' };
   }
   if (s.role === 'resident') {
-    if (['residents', 'parking', 'deliveries'].includes(m))
+    if (['residents', 'parking'].includes(m))
       throw Error(
         'This workflow is not yet available on the web. Please use the mobile app or contact management.',
       );
@@ -102,8 +102,10 @@ export function querySpec(s: Session, m: Module): Spec {
         ['residentId', '==', s.uid],
         ['flatId', '==', s.profile.flatId],
       );
-    if (['billing', 'payments', 'vehicles'].includes(m))
+    if (['billing', 'payments'].includes(m))
       filters.push(['flatId', '==', s.profile.flatId]);
+    if (m === 'vehicles') filters.push(['userId', '==', s.uid]);
+    if (m === 'deliveries') filters.push(['residentId', '==', s.uid]);
     if (['payments', 'bookings'].includes(m)) filters.push(['userId', '==', s.uid]);
     if (m === 'messages') filters.push(['participantIds', 'array-contains', s.uid]);
     if (m === 'community') filters.push(['buildingId', '==', s.profile.buildingId]);

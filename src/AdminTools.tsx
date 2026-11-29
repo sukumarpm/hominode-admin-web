@@ -697,6 +697,7 @@ export function ResidentReview({ s, row }: { s: Session; row: Row }) {
       {confirmReject && rejectable && (
         <Modal
           title="Reject Registration"
+          dismissible={!busy}
           onClose={(event?: { preventDefault(): void }) => {
             if (inFlight.current) {
               event?.preventDefault();

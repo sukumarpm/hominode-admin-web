@@ -1,3 +1,7 @@
+import {PaymentReviewSection} from '../src/components/PaymentReview';
+import {Modal} from '../src/components';
+import {LegacyBillInformation} from '../src/pages';
+import {OperationForm} from '../src/CommunityOperations';
 // Test-only entry point, excluded from production builds.
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,6 +41,14 @@ const offlineLoad = async () => visitorPolicyFixture;
 const offlineWatch = () => () => {};
 function Harness() {
   const [session, setSession] = useState<Session | null>(makeSession(APP_ROLE));
+  if (location.pathname === '/__receipt-test') return <Modal title="Payment details" className="payment-details-dialog" onClose={()=>undefined}>
+    <PaymentReviewSection data={{schemaVersion:2,currency:'INR',submittedAmountMinor:6000,communityId:'community-1',billId:'bill-1',residentId:'r',userId:'r',method:'upi',provider:'direct_upi',evidenceType:'receipt',status:'completed',transactionId:'tx-1'}}
+      paymentId="proof-1" canReview busy={false} receipt="" onViewReceipt={()=>undefined} onVerify={()=>undefined} onReject={()=>undefined}
+      officialReceipt={{receiptId:'HOMINODE-V2-tx-1',transactionId:'tx-1',community:{name:'Offline Test Community',address:'Test address'},resident:{name:'Test Resident',unit:'A-1'},method:'upi',moneyReceivedMinor:6000,allocatedAmountMinor:6000,excessCreditMinor:0,receivedAt:1780000000000,
+        confirmation:{verifiedAt:1780000010000,verifiedBy:'Community Admin'},allocations:Array.from({length:60},(_,i)=>({billId:'full-immutable-bill-reference-'+i,amountMinor:100}))}}/>
+    </Modal>;
+  if (location.pathname === '/__legacy-bill-test') return <Modal title="Bill details" className="billing-details-dialog" onClose={()=>undefined}><LegacyBillInformation recordId="legacy-full-id" data={{residentName:'Test Resident',flatLabel:'A-1',amount:1234.5,status:'pending',chargeBreakdown:{Maintenance:1234.5}}}/></Modal>;
+  if (location.pathname === '/__operation-form-test') return <OperationForm session={makeSession('admin')} module="parcels" action="create" directory={{role:'admin',communityId:'community-1',residents:[{id:'r',name:'Test Resident',unit:'A-1'}]}} onClose={()=>undefined} onSaved={()=>undefined}/>;
   if (location.pathname === '/__visitor-policy-test' && session)
     return (
       <main style={{ maxWidth: 1000, margin: '0 auto', padding: 16 }}>

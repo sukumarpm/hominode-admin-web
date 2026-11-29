@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowUpRight, Inbox, X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { type Resource } from './data';
 export function Card({
@@ -69,6 +69,28 @@ export function Pill({ value }: { value: string }) {
     </span>
   );
 }
+export function trapDialogFocus(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab') return;
+  const targets = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
+    ),
+  ).filter((element) => element.offsetParent !== null);
+  const first = targets[0],
+    last = targets.at(-1);
+  if (!first) {
+    event.preventDefault();
+    return;
+  }
+  if (
+    (!event.shiftKey && document.activeElement === last) ||
+    (event.shiftKey && document.activeElement === first)
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
+
 export function Modal({
   title,
   children,
@@ -83,22 +105,24 @@ export function Modal({
   dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dismissal = useRef({ dismissible, onClose });
+  dismissal.current = { dismissible, onClose };
   const id = useId();
   useEffect(() => {
     ref.current?.showModal();
     const el = ref.current;
-    return () => el?.close();
+    const cancel = (event: Event) => {
+      if (!dismissal.current.dismissible) event.preventDefault();
+      else dismissal.current.onClose();
+    };
+    el?.addEventListener('cancel', cancel);
+    return () => {
+      el?.removeEventListener('cancel', cancel);
+      el?.close();
+    };
   }, []);
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={id}
-      onCancel={(event) => {
-        if (!dismissible) event.preventDefault();
-        else onClose();
-      }}
-      className={className}
-    >
+    <dialog ref={ref} onKeyDown={trapDialogFocus} aria-labelledby={id} className={className}>
       <header className="dialog-heading">
         <h2 id={id}>{title}</h2>
         <button

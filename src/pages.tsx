@@ -1,3 +1,5 @@
+import {CopyValue} from './CopyValue';
+import {CommunityOperationsPage} from './CommunityOperations';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
@@ -220,6 +222,17 @@ export function DetailFields({ data, visitorZone }: { data: Data; visitorZone?: 
   );
 }
 
+export function LegacyBillInformation({data,recordId}:{data:Data;recordId:string}) {
+  const charges=data.chargeBreakdown;
+  return <section className="bill-detail-section" aria-label="Legacy bill information"><h3>Bill information</h3>
+    <DetailFields data={data} />
+    <details className="bill-detail-identifier"><summary>Full bill ID</summary><CopyValue label="bill ID" value={recordId}/></details>
+    {charges && typeof charges === 'object' && !Array.isArray(charges) ? <section className="bill-detail-charges"><h3>Recorded charges</h3>
+      <ul>{Object.entries(charges).map(([label,value])=><li key={label}><span>{label}</span><strong>{typeof value==='number' && Number.isFinite(value) ? money(value) : 'Not recorded'}</strong></li>)}</ul></section> : null}
+    <p>Legacy bill. V2 allocation and credit breakdowns are not available for this record.</p>
+  </section>;
+}
+
 export function V2BillTableAmount({ data }: { data: Data }) {
   if (!hasValidV2BillFinancials(data)) {
     return <span role="status">Financial details unavailable</span>;
@@ -247,7 +260,7 @@ export function V2BillInformation({ data, recordId }: { data: Data; recordId: st
       </dl>
       <details className="bill-detail-identifier">
         <summary>Full bill ID</summary>
-        <code>{recordId}</code>
+        <CopyValue label="bill ID" value={recordId}/>
       </details>
       {lines.length > 0 && (
         <div className="bill-detail-charges">
@@ -561,6 +574,8 @@ function facilityFeeSummary(data: Data) {
 export function ModulePage({ module, routeName }: { module: Module; routeName?: string }) {
   const { session } = useAuth();
   if (!session) return null;
+  if (module === 'vehicles' || module === 'deliveries') return <CommunityOperationsPage
+    key={`${session.uid}:${session.community?.id}:${module}`} session={session} module={module === 'vehicles' ? 'vehicles' : 'parcels'} />;
   return (
     <ScopedModule
       key={session.uid + ':' + session.community?.id + ':' + module}
@@ -2138,7 +2153,7 @@ function RecordDetails({
   return (
     <Modal
       title={module === 'payments' ? 'Payment details' : titleOf(d)}
-      className={module === 'payments' ? 'payment-details-dialog' : module === 'billing' && isV2Bill(d) ? 'billing-details-dialog' : undefined}
+      className={module === 'payments' ? 'payment-details-dialog' : module === 'billing' ? 'billing-details-dialog' : undefined}
       onClose={onClose}
     >
       {module === 'events' ? (
@@ -2166,10 +2181,16 @@ function RecordDetails({
             }
             onViewReceipt={() =>
               void perform(async () => {
-                const blob = await receiptBlob(s, str(d.receiptPath));
+                const blob = await receiptBlob(s, str(d.receiptPath), row.id, d);
                 setReceipt(URL.createObjectURL(blob));
               })
             }
+            onVerifyBankReport={(bankCredit) => perform(async () => {
+              if (!hasValidV2PaymentProof(d,row.id) || d.evidenceType !== 'bank_credit_report') return;
+              await currentAuthority(s);
+              const result=await call('verifyReportedDirectUpiV2',{paymentId:row.id,...bankCredit});
+              if (!isConfirmedV2SettlementResponse(result)) throw new Error('The payment settlement response could not be confirmed.');
+            })}
             onVerify={(confirmedAmountMinor) =>
               perform(async () => {
                 if (isV2PaymentProof(d)) {
@@ -2226,7 +2247,7 @@ function RecordDetails({
           <Pill value={moduleStatus(module, d)} />
           {module === 'billing' && isV2Bill(d) ? (
             <V2BillInformation data={d} recordId={row.id} />
-          ) : (
+          ) : module === 'billing' ? <LegacyBillInformation data={d} recordId={row.id} /> : (
             <DetailFields
               visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
               data={module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}

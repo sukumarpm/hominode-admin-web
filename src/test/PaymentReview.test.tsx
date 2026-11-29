@@ -326,7 +326,7 @@ it.each([null, '', '   '])(
   'shows Not provided for an empty transaction reference (%s)',
   (value) => {
     review({ method: 'external', transactionId: value });
-    expect(screen.getByText('Not provided')).toBeInTheDocument();
+    expect(screen.getAllByText('Not provided').length).toBeGreaterThan(0);
   },
 );
 
@@ -347,7 +347,7 @@ it('renders legacy external proof without inventing Direct UPI metadata', () => 
   expect(screen.queryByText('Direct UPI')).not.toBeInTheDocument();
   expect(screen.queryByText('Manual')).not.toBeInTheDocument();
   expect(screen.queryByText('Receipt', { exact: true })).not.toBeInTheDocument();
-  expect(screen.queryByText(/payment_receipts\//)).not.toBeInTheDocument();
+  expect(screen.getByText(/payment_receipts\//)).toBeInTheDocument();
 });
 
 it('shows Verify and Reject only for pending proofs, with receipt viewing when a path exists', () => {
@@ -508,3 +508,30 @@ it('rejects malformed official receipt amounts instead of displaying NaN', () =>
   expect(officialReceiptAmount(-1)).toBe('Not available');
 });
 
+
+it('bank-credit reports require explicit bank details and never enable screenshot verification', async () => {
+  const onVerifyBankReport=vi.fn().mockResolvedValue(undefined);
+  render(<PaymentReviewSection data={v2Proof({evidenceType:'bank_credit_report',receiptPath:null,amountContractVersion:2})}
+    paymentId="proof-1" canReview busy={false} receipt="" onViewReceipt={noop} onVerify={noop} onReject={noop} onVerifyBankReport={onVerifyBankReport}/>);
+  expect(screen.getByText('Bank credit report')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'View receipt'})).not.toBeInTheDocument();
+  const confirm=screen.getByRole('button',{name:'Confirm bank credit and verify'});
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Bank UTR / credit reference'),{target:{value:'BANK-938401'}});
+  fireEvent.change(screen.getByLabelText('Bank credit date'),{target:{value:'2026-11-28'}});
+  fireEvent.change(screen.getByLabelText('Amount received (INR)'),{target:{value:'1200.25'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(confirm);fireEvent.click(confirm);
+  expect(onVerifyBankReport).toHaveBeenCalledOnce();
+  expect(onVerifyBankReport).toHaveBeenCalledWith({bankCreditReference:'BANK-938401',bankCreditDate:'2026-11-28',confirmedAmountMinor:120025,bankCreditConfirmed:true});
+});
+
+it('copies full immutable identifiers and separates Hominode IDs from bank references', async () => {
+  const writeText=vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator,'clipboard',{value:{writeText},configurable:true});
+  review(v2Proof({transactionId:'internal-transaction-123456789'}),true,'proof-1');
+  fireEvent.click(screen.getByRole('button',{name:'Copy Hominode transaction ID'}));
+  expect(writeText).toHaveBeenCalledWith('internal-transaction-123456789');
+  expect(screen.getByText('Bank UTR / payment reference')).toBeInTheDocument();
+  expect(await screen.findByText('Copied')).toBeInTheDocument();
+});

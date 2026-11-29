@@ -165,6 +165,7 @@ describe('query boundaries', () => {
     expect(() => querySpec(s, 'visitors')).toThrow();
     expect(querySpec(s, 'communities').collection).toBe('communities');
   });
-  it('refuses unknown resident delivery ownership', () =>
-    expect(() => querySpec(makeSession(), 'deliveries')).toThrow());
+  it('restricts resident parcels to the canonical resident in the selected community', () => {
+    expect(querySpec(makeSession(), 'deliveries')).toEqual({collection:'parcels',filters:[['communityId','==','community-1'],['residentId','==','resident-1']]});
+  });
 });

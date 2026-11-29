@@ -92,7 +92,7 @@ describe('Community Admin account deletion queue', () => {
     expect(screen.getByText('Previous review note')).toBeInTheDocument();
     expect(screen.queryByText(/Unresolved dependency:/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open details' }));
-    expect(await screen.findByText('Previous review timestamp:')).toBeInTheDocument();
+    expect((await screen.findAllByText('Previous review timestamp')).length).toBeGreaterThan(0);
     expect(
       screen.queryByRole('button', { name: /reject|cancel|complete deletion/i }),
     ).not.toBeInTheDocument();
@@ -250,8 +250,8 @@ describe('Community Admin account deletion queue', () => {
     expect(screen.getByText('Financial verification status')).toBeInTheDocument();
     expect(screen.queryByText('pending_admin_review')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open details' }));
-    expect(await screen.findByText('Deletion completion date and time:')).toBeInTheDocument();
-    expect(screen.getByText('Request date and time:')).toBeInTheDocument();
+    expect(await screen.findByText('Completed at')).toBeInTheDocument();
+    expect(screen.getByText('Request date')).toBeInTheDocument();
     expect(
       screen.getAllByText(/Settlement checked against current records/).length,
     ).toBeGreaterThan(0);

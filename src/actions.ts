@@ -12,7 +12,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { deleteObject, getBlob, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBlob, getMetadata, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { call, firebase } from './firebase';
 import {
   type CommunityPaymentConfig,
@@ -2299,9 +2299,19 @@ export async function submitProof(session: Session, billId: string, file: File) 
     );
   }
 }
-export async function receiptBlob(session: Session, path: string) {
+export async function receiptBlob(session: Session, path: string, paymentId: string, payment: Data) {
   const s = await currentAuthority(session);
-  if (!path.startsWith('payment_receipts/' + s.community.id + '/'))
-    throw Error('Receipt is outside your community.');
-  return getBlob(ref(firebase().storage, path), 10 * 1024 * 1024);
+  const owner = str(payment.residentId || payment.userId);
+  const prefix = `payment_receipts/${s.community.id}/${str(payment.billId)}/${owner}/${paymentId}.`;
+  if (payment.communityId !== s.community.id || !['jpg','jpeg','png','heic','heif'].some(ext => path === prefix + ext))
+    throw Error('Receipt path does not match this payment. Historical evidence has not been changed.');
+  const storageRef = ref(firebase().storage, path);
+  const metadata = await getMetadata(storageRef);
+  const context = metadata.customMetadata || {};
+  if (metadata.fullPath !== path || !metadata.generation || metadata.size <= 0 || metadata.size >= 10 * 1024 * 1024 ||
+    !/^image\/(jpeg|jpg|png|heic|heif)$/.test(metadata.contentType || '') ||
+    context.paymentId !== paymentId || context.billId !== payment.billId || context.communityId !== s.community.id ||
+    context.residentUid !== owner || (payment.receiptGeneration != null && str(payment.receiptGeneration) !== metadata.generation))
+    throw Error('Receipt storage provenance could not be confirmed. Contact management with the full payment ID; evidence has not been changed.');
+  return getBlob(storageRef, 10 * 1024 * 1024);
 }

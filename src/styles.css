@@ -6364,16 +6364,18 @@ img.avatar {
 .moderation-console .moderation-section-heading {flex-wrap:wrap;}
 .moderation-console .moderation-pagination span {font-size:.875rem; color:var(--muted, #64748b);}
 @media print {
-  body * { visibility: hidden !important; }
-  .admin-v2-receipt-paper, .admin-v2-receipt-paper * { visibility: visible !important; }
-  .admin-v2-receipt-paper {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    box-shadow: none !important;
-    border: 0 !important;
+  body:has(.admin-v2-receipt-paper) * { visibility: hidden !important; }
+  body:has(.admin-v2-receipt-paper) .admin-v2-receipt-paper,
+  body:has(.admin-v2-receipt-paper) .admin-v2-receipt-paper * { visibility: visible !important; }
+  dialog.payment-details-dialog:has(.admin-v2-receipt-paper) {
+    position:absolute; inset:0; margin:0; padding:0; width:100%; max-width:none;
+    max-height:none; height:auto; overflow:visible; border:0; box-shadow:none;
   }
-  .admin-v2-receipt-paper .resident-v2-receipt-print { display: none !important; }
+  .payment-details-dialog:has(.admin-v2-receipt-paper) > :not(.payment-review-section),
+  .payment-review-section:has(.admin-v2-receipt-paper) > :not(.admin-v2-receipt-paper) { display:none !important; }
+  .admin-v2-receipt-paper { position:static; width:100%; box-shadow:none !important; border:0 !important; overflow:visible; }
+  .admin-v2-receipt-paper .resident-v2-receipt-print { display:none !important; }
+  .admin-v2-receipt-paper dl > div, .admin-v2-receipt-paper header { break-inside:avoid; }
 }
 
 /* Align the specialized account deletion workflow with Admin page framing. */
@@ -6527,3 +6529,19 @@ dialog.billing-details-dialog .v2-bill-balances > div:last-child {
   .account-deletion-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .account-deletion-detail-section { padding: 14px; }
 }
+
+.community-operations .table-scroll { overflow-x:auto; }
+.community-operations td small { display:block; color:var(--muted); margin-top:.3rem; overflow-wrap:anywhere; }
+.operation-actions { display:flex; gap:.5rem; flex-wrap:wrap; }
+.operation-form { display:grid; gap:1rem; }
+.operation-form label { display:grid; gap:.35rem; }
+.operation-form input, .operation-form select, .operation-form textarea { width:100%; min-width:0; }
+.community-operations pre { max-width:100%; overflow:auto; }
+
+.copy-value { display:flex; align-items:start; gap:.5rem; flex-wrap:wrap; overflow-wrap:anywhere; }
+.copy-value code { white-space:normal; overflow-wrap:anywhere; min-width:0; }
+.copy-value button { font-size:.75rem; padding:.2rem .5rem; }
+.receipt-provenance { margin-top:1rem; overflow-wrap:anywhere; }
+
+dialog.account-deletion-dialog { border:0; width:min(calc(100% - 32px),740px); }
+dialog.account-deletion-dialog::backdrop { background:#07152699; }

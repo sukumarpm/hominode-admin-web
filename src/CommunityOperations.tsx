@@ -7,6 +7,7 @@ import { useRows } from './data';
 import { dateLabel, first, str, type Data, type Row, type Session } from './models';
 
 type Directory = {
+  operationsEnabled?: boolean;
   role: string;
   communityId: string;
   residents: { id: string; name: string; unit: string }[];
@@ -46,7 +47,7 @@ export function CommunityOperationsPage({
     };
   }, [session, communityId]);
   const canManage =
-    directory &&
+    directory?.operationsEnabled === true &&
     (vehicle
       ? ['admin', 'resident'].includes(directory.role)
       : ['admin', 'security'].includes(directory.role));
@@ -81,6 +82,12 @@ export function CommunityOperationsPage({
       </header>
       {directoryError && <p role="alert">{directoryError}</p>}
       {success && <p role="status">{success}</p>}
+      {directory && directory.operationsEnabled !== true && (
+        <p role="status">
+          Managed vehicle and parcel actions are not activated. Existing records remain available to
+          authorized users.
+        </p>
+      )}
       <label>
         Search {vehicle ? 'vehicles' : 'parcels'}
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -157,7 +164,7 @@ export function CommunityOperationsPage({
                               </button>
                             </>
                           )}
-                          {directory?.role === 'admin' && (
+                          {directory?.operationsEnabled === true && directory?.role === 'admin' && (
                             <button onClick={() => setHistory(row)}>History</button>
                           )}
                         </div>

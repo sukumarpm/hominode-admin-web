@@ -8,6 +8,7 @@ vi.mock('../actions', () => ({ currentAuthority: m.authority }));
 vi.mock('../data', () => ({ useRows: m.rows }));
 const directory = {
   role: 'admin',
+  operationsEnabled: true,
   communityId: 'community-1',
   residents: [{ id: 'resident-1', name: 'Resident One', unit: 'N014' }],
 };
@@ -110,3 +111,25 @@ it('does not offer correction or cancellation for collected parcels', async () =
   expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Cancel entry' })).not.toBeInTheDocument();
 });
+
+it.each([false, undefined])(
+  'disabled or missing activation capability %s retains existing records without controls',
+  async (enabled) => {
+    m.rows.mockReturnValue({
+      rows: [{ id: 'v', data: { plateNumber: 'EXISTING', status: 'active' } }],
+      loading: false,
+      error: '',
+    });
+    m.call.mockResolvedValue({ ...directory, operationsEnabled: enabled });
+    render(<CommunityOperationsPage session={makeSession('admin')} module="vehicles" />);
+    expect(
+      await screen.findByText(/Managed vehicle and parcel actions are not activated/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('EXISTING')).toBeInTheDocument();
+    for (const name of ['Add vehicle', 'Edit', 'Deactivate', 'History'])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    expect(m.call.mock.calls.every(([name]) => name === 'getCommunityOperationsContext')).toBe(
+      true,
+    );
+  },
+);

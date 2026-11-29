@@ -115,6 +115,16 @@ export const labels: Record<Module, string> = {
   communities: 'Communities',
   admins: 'Administrators',
 };
+/** Only the list label is abbreviated. Stored IDs and full detail identifiers are untouched. */
+export function readablePaymentReference(reference: string, paymentId: string): string {
+  const value = reference.trim();
+  if (!value) return 'Payment';
+  if (value === paymentId || /^(?:recurring|additional|payment|proof|bill)_[a-z0-9_-]{24,}$/i.test(value)) {
+    return `Payment · ${value.slice(-8)}`;
+  }
+  return value.length > 32 ? `${value.slice(0, 18)}…${value.slice(-8)}` : value;
+}
+
 function paymentMethodWithAttribution(value: unknown) {
   const method = paymentMethodLabel(value);
   const attribution = paymentAttributionLabel(value);
@@ -219,6 +229,43 @@ export function V2BillTableAmount({ data }: { data: Data }) {
       <strong>{formatInrMinorUnits(data.amountMinor)}</strong>
       <small>{outstanding > 0 ? `Outstanding: ${formatInrMinorUnits(outstanding)}` : 'Paid in full'}</small>
     </div>
+  );
+}
+
+function V2BillInformation({ data, recordId }: { data: Data; recordId: string }) {
+  const lines = Array.isArray(data.chargeLines) ? data.chargeLines : [];
+  return (
+    <section className="bill-detail-section" aria-label="Bill information">
+      <h3>Bill information</h3>
+      <dl className="bill-detail-grid">
+        <div><dt>Unit</dt><dd>{first(data, ['flatLabel', 'unitLabel', 'flatId', 'unitId']) || 'Not recorded'}</dd></div>
+        <div><dt>Resident</dt><dd>{first(data, ['residentName', 'userName']) || 'See resident record'}</dd></div>
+        <div><dt>Billing period</dt><dd>{str(data.billingPeriod) || 'Not specified'}</dd></div>
+        <div><dt>Due date</dt><dd>{dateLabel(data.dueDate)}</dd></div>
+        {str(data.reason) && <div><dt>Reason</dt><dd>{str(data.reason)}</dd></div>}
+      </dl>
+      <details className="bill-detail-identifier">
+        <summary>Full bill ID</summary>
+        <code>{recordId}</code>
+      </details>
+      {lines.length > 0 && (
+        <div className="bill-detail-charges">
+          <h3>Charges</h3>
+          <ul>
+            {lines.map((raw, i) => {
+              if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+              const line = raw as Data;
+              return (
+                <li key={i}>
+                  <span>{first(line, ['label', 'description', 'name', 'title']) || 'Charge'}</span>
+                  <strong>{formatInrMinorUnits(line.amountMinor)}</strong>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1115,14 +1162,13 @@ function ScopedModule({
                       <th scope="row">
                         <strong>
                           {module === 'payments'
-                            ? paymentReference(row.data, row.id)
+                            ? readablePaymentReference(paymentReference(row.data, row.id), row.id)
                             : titleOf(row.data)}
                         </strong>
                         <small>
                           {module === 'payments'
-                            ? str(row.data.billId)
-                              ? `Bill ${str(row.data.billId)} · Payment ${row.id}`
-                              : `Payment ${row.id}`
+                            ? first(row.data, ['flatLabel', 'unitLabel', 'flatId']) ||
+                              (str(row.data.billId) ? 'View payment for bill details' : 'View payment details')
                             : first(row.data, ['phoneNumber', 'email', 'flatLabel'], row.id)}
                         </small>
                         {module === 'visitors' && <small>Authorization: {authorizationLabel(row.data)}</small>}
@@ -2066,7 +2112,7 @@ function RecordDetails({
   return (
     <Modal
       title={module === 'payments' ? 'Payment details' : titleOf(d)}
-      className={module === 'payments' ? 'payment-details-dialog' : undefined}
+      className={module === 'payments' ? 'payment-details-dialog' : module === 'billing' && isV2Bill(d) ? 'billing-details-dialog' : undefined}
       onClose={onClose}
     >
       {module === 'events' ? (
@@ -2153,16 +2199,14 @@ function RecordDetails({
             />
           )}
           <Pill value={moduleStatus(module, d)} />
-          <DetailFields
-            visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
-            data={
-              module === 'facilities'
-                ? { ...d, status: undefined, pricePerDay: undefined }
-                : module === 'billing' && isV2Bill(d)
-                  ? { ...d, amount: undefined }
-                  : d
-            }
-          />
+          {module === 'billing' && isV2Bill(d) ? (
+            <V2BillInformation data={d} recordId={row.id} />
+          ) : (
+            <DetailFields
+              visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
+              data={module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}
+            />
+          )}
           {module === 'billing' && isV2Bill(d) && (
             <>
               <V2BillFinancialSummary data={d} />

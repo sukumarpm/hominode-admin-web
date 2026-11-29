@@ -100,7 +100,7 @@ export const labels: Record<Module, string> = {
   complaints: 'Complaints',
   facilities: 'Facilities',
   bookings: 'Bookings',
-  billing: 'Billing',
+  billing: 'Bills & Payments',
   payments: 'Payments',
   notices: 'Announcements',
   events: 'Events',
@@ -515,6 +515,7 @@ export function ModulePage({ module, routeName }: { module: Module; routeName?: 
 function ScopedModule({
   s,
   module,
+  routeName,
 }: {
   s: Session;
   module: Module;
@@ -552,7 +553,9 @@ function ScopedModule({
       }
       : resource;
   const base = pageBase(s);
-  const title = labels[module];
+  const title = module === 'billing' && s.role === 'admin' ? 'Billing'
+    : routeName === 'requests' && s.role === 'resident' ? 'Service Requests'
+    : labels[module];
   const showCards =
     s.role === 'resident' ||
     ['facilities', 'notices', 'events', 'community', 'buildings'].includes(module);

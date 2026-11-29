@@ -52,6 +52,7 @@ export const residentNav: Navigation[] = [
   { path: 'visitors', label: 'Visitors', icon: UserRound },
   { path: 'deliveries', label: 'Deliveries', icon: Truck },
   { path: 'requests', label: 'Service Requests', icon: Wrench },
+  { path: 'requests', label: 'Service Requests', icon: Wrench },
   { path: 'complaints', label: 'Complaints', icon: TriangleAlert },
   { path: 'facilities', label: 'Facilities', icon: CalendarDays },
   { path: 'notices', label: 'Announcements', icon: FileText },

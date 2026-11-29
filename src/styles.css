@@ -6488,3 +6488,42 @@ dialog.billing-details-dialog .v2-bill-balances > div:last-child {
   dialog.billing-details-dialog .bill-detail-grid,
   dialog.billing-details-dialog .v2-bill-balances { grid-template-columns: 1fr; }
 }
+
+/* Account deletion request detail dialog: same visual hierarchy as other Admin details. */
+.account-deletion-dialog:has(#deletion-review-title) {
+  width: min(100%, 740px);
+  max-height: min(90dvh, 900px);
+}
+.account-deletion-dialog:has(#deletion-review-title) > h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 0 0 18px;
+}
+.account-deletion-detail-section {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  margin-bottom: 12px;
+}
+.account-deletion-detail-section h3 {
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+.account-deletion-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  row-gap: 16px;
+  margin: 0;
+}
+.account-deletion-detail-grid > div { min-width: 0; }
+.account-deletion-detail-grid .account-deletion-detail-wide { grid-column: 1 / -1; }
+.account-deletion-detail-grid dt { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.account-deletion-detail-grid dd { margin: 0; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.account-deletion-detail-grid code { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 540px) {
+  .account-deletion-dialog:has(#deletion-review-title) { padding: 16px; }
+  .account-deletion-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-deletion-detail-section { padding: 14px; }
+}

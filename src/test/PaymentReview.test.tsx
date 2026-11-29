@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import {
   parseInrRupeesToMinorUnits,
   isConfirmedV2SettlementResponse,
+  officialReceiptAmount,
   PaymentReviewSection,
   paymentReference,
   paymentVerificationErrorMessage,
@@ -457,3 +458,53 @@ it('uses transaction id, bill id, then document id as the payment list reference
   );
   expect(paymentReference({ transactionId: '', billId: null }, 'payment-1')).toBe('payment-1');
 });
+
+
+it('renders official receipt only for completed authorized V2 proof with transaction ID', () => {
+  const onViewOfficialReceipt = vi.fn();
+  const data = v2Proof({ status: 'completed', transactionId: 'tx-101' });
+  const receipt = {
+    receiptId: 'R-101',
+    moneyReceivedMinor: 100,
+    resident: { name: 'Resident Test', unit: 'N014' },
+    allocations: [{ billId: 'bill-15', amountMinor: 100 }],
+  };
+  const props = {
+    data,
+    paymentId: 'proof-1',
+    canReview: true,
+    busy: false,
+    receipt: '',
+    officialReceipt: receipt,
+    onViewOfficialReceipt,
+    onViewReceipt: vi.fn(),
+    onVerify: vi.fn(),
+    onReject: vi.fn(),
+  };
+  const view = render(<PaymentReviewSection {...props} />);
+  const button = screen.getByRole('button', { name: 'View verified payment receipt' });
+  fireEvent.click(button);
+  expect(onViewOfficialReceipt).toHaveBeenCalledOnce();
+  expect(screen.getByText('R-101')).toBeInTheDocument();
+  expect(screen.getByText('₹1.00')).toBeInTheDocument();
+  expect(screen.getByText(/bill-15/)).toBeInTheDocument();
+
+  view.rerender(<PaymentReviewSection {...props} canReview={false} />);
+  expect(screen.queryByRole('button', { name: 'View verified payment receipt' })).not.toBeInTheDocument();
+  expect(screen.queryByText('R-101')).not.toBeInTheDocument();
+
+  view.rerender(<PaymentReviewSection {...props} data={v2Proof({ transactionId: 'tx-101' })} />);
+  expect(screen.queryByText('R-101')).not.toBeInTheDocument();
+
+  view.rerender(<PaymentReviewSection {...props} data={v2Proof({ status: 'completed', transactionId: '' })} />);
+  expect(screen.queryByRole('button', { name: 'View verified payment receipt' })).not.toBeInTheDocument();
+});
+
+it('rejects malformed official receipt amounts instead of displaying NaN', () => {
+  expect(officialReceiptAmount(100)).toBe('₹1.00');
+  expect(officialReceiptAmount('100')).toBe('Not available');
+  expect(officialReceiptAmount(Number.NaN)).toBe('Not available');
+  expect(officialReceiptAmount(1.5)).toBe('Not available');
+  expect(officialReceiptAmount(-1)).toBe('Not available');
+});
+

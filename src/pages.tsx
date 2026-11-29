@@ -209,7 +209,7 @@ export function DetailFields({ data, visitorZone }: { data: Data; visitorZone?: 
   );
 }
 
-function V2BillTableAmount({ data }: { data: Data }) {
+export function V2BillTableAmount({ data }: { data: Data }) {
   if (!hasValidV2BillFinancials(data)) {
     return <span role="status">Financial details unavailable</span>;
   }

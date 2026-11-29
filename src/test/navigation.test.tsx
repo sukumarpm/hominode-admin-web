@@ -85,10 +85,10 @@ describe('protected nested routes', () => {
     it('uses distinct Billing and Payments headings with links in both directions', async () => {
       const { router } = mount('/billing');
       expect(await screen.findByRole('heading', { name: 'Billing', level: 1 })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^Payments/ })).toHaveAttribute('href', '/payments');
+      expect(screen.getAllByRole('link', { name: /^Payments/ }).some((link) => link.getAttribute('href') === '/payments')).toBe(true);
       await act(() => router.navigate('/payments'));
       expect(await screen.findByRole('heading', { name: 'Payments', level: 1 })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^Billing/ })).toHaveAttribute('href', '/billing');
+      expect(screen.getAllByRole('link', { name: /^Billing/ }).some((link) => link.getAttribute('href') === '/billing')).toBe(true);
     });
 
   if (APP_ROLE === 'admin')

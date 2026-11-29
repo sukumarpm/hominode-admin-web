@@ -92,6 +92,13 @@ export function paymentAttributionLabel(value: unknown): string {
   return '';
 }
 
+/** Reject malformed receipt monetary amounts rather than rendering NaN or rounded numbers. */
+export function officialReceiptAmount(value: unknown): string {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? formatInrMinorUnits(value)
+    : 'Not available';
+}
+
 function ReviewCard({
   title,
   values,
@@ -299,7 +306,7 @@ export function PaymentReviewSection({
           View verified payment receipt
         </button>
       )}
-      {officialReceipt && (
+      {officialReceipt && canReview && validV2 && str(data.status) === 'completed' && (
         <article className="resident-v2-receipt-paper admin-v2-receipt-paper">
           <header><div className="resident-v2-receipt-brand">HOMINODE</div><div>
             <span>Verified Payment Receipt</span>
@@ -309,7 +316,7 @@ export function PaymentReviewSection({
           <dl className="resident-v2-receipt-details">
             <ReviewReceiptRow label="Resident" value={str((officialReceipt.resident as Data | undefined)?.name) || 'Not recorded'} />
             <ReviewReceiptRow label="Unit" value={str((officialReceipt.resident as Data | undefined)?.unit) || 'Not recorded'} />
-            <ReviewReceiptRow label="Amount received" value={`INR ${(Number(officialReceipt.moneyReceivedMinor) / 100).toFixed(2)}`} />
+            <ReviewReceiptRow label="Amount received" value={officialReceiptAmount(officialReceipt.moneyReceivedMinor)} />
             <ReviewReceiptRow label="Payment method" value={paymentMethodLabel(officialReceipt.method)} />
             <ReviewReceiptRow label="Reference" value={str(officialReceipt.paymentReference) || 'Not provided'} />
             <ReviewReceiptRow label="Verified by" value={str((officialReceipt.confirmation as Data | undefined)?.verifiedBy)} />
@@ -317,7 +324,7 @@ export function PaymentReviewSection({
           <h3>Allocations from this payment</h3>
           {Array.isArray(officialReceipt.allocations) && officialReceipt.allocations.map((item, index) => {
             const allocation = item as Data;
-            return <p key={index}>{str(allocation.billId)} · INR {(Number(allocation.amountMinor) / 100).toFixed(2)}</p>;
+            return <p key={index}>{str(allocation.billId)} · {officialReceiptAmount(allocation.amountMinor)}</p>;
           })}
           {Number((officialReceipt.laterAdjustments as Data | undefined)?.reversedAllocationMinor) > 0 &&
             <p role="status">This settlement has later reversals. It records the original receipt amount.</p>}

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { App } from '../App';
+import { V2BillTableAmount } from '../pages';
 import { AuthContext, type AuthState } from '../session';
 import { APP_ROLE } from '../role';
 import { makeSession } from './fixtures';
@@ -56,6 +57,29 @@ function mount(url = path('visitors'), overrides: Partial<AuthState> = {}) {
   return { router, value, ...view };
 }
 beforeEach(() => vi.clearAllMocks());
+it('renders compact Billing V2 total and remaining amount without a full breakdown', () => {
+  const data = {
+    schemaVersion: 2,
+    currency: 'INR',
+    currentRevisionId: 'revision-1',
+    amountMinor: 190000,
+    paidAmountMinor: 50000,
+    creditAppliedMinor: 0,
+    outstandingAmountMinor: 140000,
+    billingPeriod: '2026-11',
+    chargeLines: [{ label: 'Maintenance', amountMinor: 190000 }],
+  };
+  const { rerender } = render(<V2BillTableAmount data={data} />);
+  expect(screen.getByText('₹1,900.00')).toBeInTheDocument();
+  expect(screen.getByText('Outstanding: ₹1,400.00')).toBeInTheDocument();
+  expect(screen.queryByText('Maintenance')).not.toBeInTheDocument();
+  rerender(<V2BillTableAmount data={{ ...data, paidAmountMinor: 190000, outstandingAmountMinor: 0 }} />);
+  expect(screen.getByText('Paid in full')).toBeInTheDocument();
+  rerender(<V2BillTableAmount data={{ ...data, outstandingAmountMinor: -1 }} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Financial details unavailable');
+});
+
+
 describe('protected nested routes', () => {
   if (APP_ROLE === 'admin') {
     it('opens the dedicated inbox from navigation and the existing toolbar bell', async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import {
   parseInrRupeesToMinorUnits,
@@ -487,7 +487,7 @@ it('renders official receipt only for completed authorized V2 proof with transac
   expect(onViewOfficialReceipt).toHaveBeenCalledOnce();
   expect(screen.getByText('R-101')).toBeInTheDocument();
   expect(screen.getByText('₹1.00')).toBeInTheDocument();
-  expect(screen.getByText(/bill-15/)).toBeInTheDocument();
+  expect(within(screen.getByText('R-101').closest('article')!).getByText(/bill-15/)).toBeInTheDocument();
 
   view.rerender(<PaymentReviewSection {...props} canReview={false} />);
   expect(screen.queryByRole('button', { name: 'View verified payment receipt' })).not.toBeInTheDocument();

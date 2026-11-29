@@ -100,7 +100,7 @@ export const labels: Record<Module, string> = {
   complaints: 'Complaints',
   facilities: 'Facilities',
   bookings: 'Bookings',
-  billing: 'Bills & Payments',
+  billing: 'Billing',
   payments: 'Payments',
   notices: 'Announcements',
   events: 'Events',
@@ -206,6 +206,19 @@ export function DetailFields({ data, visitorZone }: { data: Data; visitorZone?: 
         ) : null;
       })}
     </dl>
+  );
+}
+
+function V2BillTableAmount({ data }: { data: Data }) {
+  if (!hasValidV2BillFinancials(data)) {
+    return <span role="status">Financial details unavailable</span>;
+  }
+  const outstanding = data.outstandingAmountMinor as number;
+  return (
+    <div className="billing-table-amount">
+      <strong>{formatInrMinorUnits(data.amountMinor)}</strong>
+      <small>{outstanding > 0 ? `Outstanding: ${formatInrMinorUnits(outstanding)}` : 'Paid in full'}</small>
+    </div>
   );
 }
 
@@ -540,7 +553,7 @@ function ScopedModule({
       }
       : resource;
   const base = pageBase(s);
-  const title = routeName === 'requests' ? 'Service Requests' : labels[module];
+  const title = labels[module];
   const showCards =
     s.role === 'resident' ||
     ['facilities', 'notices', 'events', 'community', 'buildings'].includes(module);
@@ -621,6 +634,11 @@ function ScopedModule({
           {module === 'billing' && (
             <Link className="outline-link" to={base + 'payments'}>
               Payments <ArrowRight size={16} />
+            </Link>
+          )}
+          {module === 'payments' && s.role === 'admin' && (
+            <Link className="outline-link" to={base + 'billing'}>
+              Billing <ArrowRight size={16} />
             </Link>
           )}
           {module === 'billing' && s.role === 'admin' && (
@@ -1115,7 +1133,7 @@ function ScopedModule({
                             '—'
                           )
                         ) : module === 'billing' && isV2Bill(row.data) ? (
-                          <V2BillFinancialSummary data={row.data} compact />
+                          <V2BillTableAmount data={row.data} />
                         ) : module === 'visitors' ? (
                           <><span>Host: {String(row.data.hostName ?? row.data.residentName ?? 'Resident')} · {String(row.data.flatLabel ?? row.data.flatId ?? '')}</span><small>Expected: {communityDate(row.data.expectedArrival ?? row.data.expectedTime, s.community?.data.timeZone)}</small></>
                         ) : ['billing', 'payments'].includes(module) ? (

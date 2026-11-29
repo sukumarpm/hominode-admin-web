@@ -515,7 +515,6 @@ export function ModulePage({ module, routeName }: { module: Module; routeName?: 
 function ScopedModule({
   s,
   module,
-  routeName,
 }: {
   s: Session;
   module: Module;

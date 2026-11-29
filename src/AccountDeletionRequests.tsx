@@ -487,81 +487,61 @@ function CommunityDeletionRequests() {
             <h2 id="deletion-review-title">
               {reviewing ? 'Record review finding' : 'Request details'}
             </h2>
-            <p>
-              <strong>Request ID:</strong> {selected.requestId}
-            </p>
-            <p>
-              <strong>Request date:</strong> {dateLabel(selected.createdAt)}
-            </p>
-            <p>
-              <strong>Resident:</strong>{' '}
-              {selected.residentProfileStatus === 'verified' ||
-              selected.residentProfileStatus === 'retained_after_deletion'
-                ? selected.resident?.displayName || 'Name not provided'
-                : 'Identity verification required'}
-            </p>
-            {Boolean(selected.resident?.phoneNumber) && (
-              <p>
-                <strong>Phone:</strong> {selected.resident?.phoneNumber}
-              </p>
-            )}
-            <p>
-              <strong>Unit / apartment:</strong> {selected.resident?.unit || 'Not provided'}
-            </p>
-            <p>
-              <strong>Community:</strong>{' '}
-              {selected.communityName || selected.communityId || 'Not provided'}
-            </p>
-            {selected.resident?.residentType && (
-              <p>
-                <strong>Resident role:</strong> {residentRoleLabel(selected.resident.residentType)}
-              </p>
-            )}
-            <p>
-              <strong>Current deletion status:</strong> {deletionStatusLabel(selected.status)}
-            </p>
-            {Boolean(selected.completedAt) && (
-              <p>
-                <strong>Deletion completion date and time:</strong>{' '}
-                {dateLabel(selected.completedAt)}
-              </p>
-            )}
-            <p>
-              <strong>Request date and time:</strong> {dateLabel(selected.createdAt)}
-            </p>
-            {selected.status !== 'completed' && (
-              <p>
-                <strong>Review queue status:</strong> {selected.reviewStatus || 'Unknown'}
-              </p>
-            )}
-            <p>
-              <strong>Outstanding dues / settlement:</strong> {financialLabel(selected)}
-            </p>
-            {(selected.financialReviewRequired ||
-              selected.financialReviewStatus !== 'NOT_REQUIRED') && (
-              <p>
-                <strong>Financial verification status:</strong>{' '}
-                {financialVerificationLabel(
-                  selected.financialReviewStatus,
-                  selected.status === 'completed',
+            <div className="account-deletion-detail-section">
+              <h3>Request information</h3>
+              <dl className="account-deletion-detail-grid">
+                <div className="account-deletion-detail-wide">
+                  <dt>Request ID</dt><dd><code>{selected.requestId}</code></dd>
+                </div>
+                <div><dt>Request date</dt><dd>{dateLabel(selected.createdAt)}</dd></div>
+                <div><dt>Current status</dt><dd>{deletionStatusLabel(selected.status)}</dd></div>
+                {Boolean(selected.completedAt) && (
+                  <div><dt>Completed at</dt><dd>{dateLabel(selected.completedAt)}</dd></div>
                 )}
-              </p>
-            )}
-            <p>
-              <strong>Previous Admin finding:</strong> {selected.reviewFinding || 'None recorded'}
-            </p>
-            <p>
-              <strong>Previous review note:</strong> {selected.reviewNote || 'None recorded'}
-            </p>
-            <p>
-              <strong>Previous review timestamp:</strong> {dateLabel(selected.reviewedAt)}
-            </p>
-            <p>
-              <strong>Unresolved dependencies:</strong>{' '}
-              {selected.unresolvedDependencies?.length
-                ? selected.unresolvedDependencies.join(' · ')
-                : 'None returned'}
-            </p>
+                {selected.status !== 'completed' && (
+                  <div><dt>Review queue status</dt><dd>{selected.reviewStatus || 'Unknown'}</dd></div>
+                )}
+              </dl>
+            </div>
+            <div className="account-deletion-detail-section">
+              <h3>Resident &amp; community</h3>
+              <dl className="account-deletion-detail-grid">
+                <div><dt>Resident</dt><dd>{
+                  selected.residentProfileStatus === 'verified' ||
+                  selected.residentProfileStatus === 'retained_after_deletion'
+                    ? selected.resident?.displayName || 'Name not provided'
+                    : 'Identity verification required'
+                }</dd></div>
+                <div><dt>Unit / apartment</dt><dd>{selected.resident?.unit || 'Not provided'}</dd></div>
+                <div><dt>Community</dt><dd>{selected.communityName || selected.communityId || 'Not provided'}</dd></div>
+                {Boolean(selected.resident?.phoneNumber) && (
+                  <div><dt>Phone</dt><dd>{selected.resident?.phoneNumber}</dd></div>
+                )}
+                {selected.resident?.residentType && (
+                  <div><dt>Resident role</dt><dd>{residentRoleLabel(selected.resident.residentType)}</dd></div>
+                )}
+              </dl>
+            </div>
+            <div className="account-deletion-detail-section">
+              <h3>Financial review &amp; dependencies</h3>
+              <dl className="account-deletion-detail-grid">
+                <div className="account-deletion-detail-wide"><dt>Outstanding dues / settlement</dt><dd>{financialLabel(selected)}</dd></div>
+                {(selected.financialReviewRequired ||
+                  selected.financialReviewStatus !== 'NOT_REQUIRED') && (
+                  <div className="account-deletion-detail-wide"><dt>Financial verification status</dt><dd>{
+                    financialVerificationLabel(selected.financialReviewStatus, selected.status === 'completed')
+                  }</dd></div>
+                )}
+                <div><dt>Previous Admin finding</dt><dd>{selected.reviewFinding || 'None recorded'}</dd></div>
+                <div><dt>Previous review timestamp</dt><dd>{dateLabel(selected.reviewedAt)}</dd></div>
+                <div className="account-deletion-detail-wide"><dt>Previous review note</dt><dd>{selected.reviewNote || 'None recorded'}</dd></div>
+                <div className="account-deletion-detail-wide"><dt>Unresolved dependencies</dt><dd>{
+                  selected.unresolvedDependencies?.length
+                    ? selected.unresolvedDependencies.join(' · ')
+                    : 'None returned'
+                }</dd></div>
+              </dl>
+            </div>
             <AssistedDetails request={selected} />
             {reviewing && (
               <>

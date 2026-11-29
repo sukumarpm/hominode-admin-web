@@ -73,6 +73,25 @@ describe('protected nested routes', () => {
     });
   }
   if (APP_ROLE === 'admin')
+    it('shows only Complaints in the Admin sidebar while preserving the legacy requests route', async () => {
+      mount('/requests');
+      const nav = screen.getAllByRole('navigation', { name: 'Main navigation' })[0];
+      expect(nav.querySelector('a[href="/complaints"]')).not.toBeNull();
+      expect(nav.querySelector('a[href="/requests"]')).toBeNull();
+      expect(await screen.findByRole('heading', { name: 'Complaints', level: 1 })).toBeInTheDocument();
+    });
+
+  if (APP_ROLE === 'admin')
+    it('uses distinct Billing and Payments headings with links in both directions', async () => {
+      const { router } = mount('/billing');
+      expect(await screen.findByRole('heading', { name: 'Billing', level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^Payments/ })).toHaveAttribute('href', '/payments');
+      await act(() => router.navigate('/payments'));
+      expect(await screen.findByRole('heading', { name: 'Payments', level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^Billing/ })).toHaveAttribute('href', '/billing');
+    });
+
+  if (APP_ROLE === 'admin')
     it('uses Payments terminology on the existing payments route', async () => {
       mount('/payments');
       expect(

@@ -16,10 +16,6 @@ type ParkingRequest =
     }
   | { name: 'unallocateParkingSlot' | 'deleteParkingSlot'; payload: { slotId: string } }
   | {
-      name: 'setParkingSlotVehicleAssociation';
-      payload: { slotId: string; vehicleId: string | null };
-    }
-  | {
       name: 'updateParkingSlotMetadata';
       payload: { slotId: string; slotNumber: string; slotType: ParkingCategory; notes: string };
     };

@@ -110,9 +110,7 @@ it('renders actual summary counts, category illustrations and assigned slots wit
   expect(
     within(slot('TW-03')).getByRole('img', { name: 'Top view two wheeler' }),
   ).toBeInTheDocument();
-  expect(
-    within(slot('C-15')).getByRole('img', { name: 'Empty parking space' }),
-  ).toBeInTheDocument();
+  expect(within(slot('C-15')).getByRole('img', { name: 'Top view car' })).toBeInTheDocument();
   expect(within(slot('C-15')).getByText('Assigned')).toBeInTheDocument();
   expect(within(slot('C-15')).getByText('N015')).toBeInTheDocument();
   expect(
@@ -152,24 +150,16 @@ it('disables assigning a flat at its configured limit', () => {
   expect(screen.getByRole('status')).toHaveTextContent('2 / 2');
   expect(screen.getByRole('button', { name: 'Assign Slot' })).toBeDisabled();
 });
-it('allows selecting a compatible vehicle and surfaces backend errors', async () => {
-  m.mutate.mockRejectedValue(Error('Vehicle is already associated with another parking slot.'));
+it('keeps Admin allocation flat-only and surfaces backend errors', async () => {
+  m.mutate.mockRejectedValue(Error('Allocation rejected'));
   mount();
   fireEvent.click(within(slot('C-16')).getByRole('button', { name: 'Assign Parking' }));
+  expect(screen.queryByRole('combobox', { name: /Associate vehicle/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('combobox', { name: 'Flat / Unit' }), {
     target: { value: 'f2' },
   });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Associate vehicle (optional)' }), {
-    target: { value: 'v3' },
-  });
   fireEvent.click(screen.getByRole('button', { name: 'Assign Slot' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Vehicle is already associated');
-  expect(m.mutate).toHaveBeenCalledWith(
-    expect.anything(),
-    { name: 'allocateParkingSlot', payload: { slotId: 's4', flatId: 'f2', vehicleId: 'v3' } },
-    expect.anything(),
-  );
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Allocation rejected');
 });
 it('creates and edits only P1 metadata fields', async () => {
   mount();
@@ -213,27 +203,12 @@ it('creates and edits only P1 metadata fields', async () => {
     ),
   );
 });
-it('views flat allocation and independently removes a vehicle without unassigning the flat', async () => {
+it('shows associations as read-only details', () => {
   mount();
-  fireEvent.click(within(slot('C-15')).getByRole('button', { name: 'View allocation' }));
-  expect(within(screen.getByRole('dialog')).getByText('N015')).toBeInTheDocument();
-  expect(within(screen.getByRole('dialog')).getByText('No associated vehicle')).toBeInTheDocument();
-  expect(
-    within(screen.getByRole('dialog')).queryByRole('button', { name: 'Save changes' }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
-  fireEvent.click(within(slot('C-12')).getByRole('button', { name: 'Change / remove vehicle' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Associate vehicle (optional)' }), {
-    target: { value: '' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() =>
-    expect(m.mutate).toHaveBeenCalledWith(
-      expect.anything(),
-      { name: 'setParkingSlotVehicleAssociation', payload: { slotId: 's1', vehicleId: null } },
-      expect.anything(),
-    ),
-  );
+  expect(screen.queryByRole('button', { name: 'Associate vehicle' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Change / remove vehicle' })).not.toBeInTheDocument();
+  fireEvent.click(within(slot('C-12')).getByRole('button', { name: 'View allocation' }));
+  expect(within(screen.getByRole('dialog')).getByText('TN 01 AB 1234')).toBeInTheDocument();
 });
 it.each([
   ['C-12', 'Unassign Parking', 'Unassign Slot', 'unallocateParkingSlot', 's1'],

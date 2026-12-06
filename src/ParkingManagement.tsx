@@ -7,7 +7,6 @@ import { str, type Row, type Session } from './models';
 import { useAuth } from './session';
 import {
   assignedFlatId,
-  availableVehicles,
   buildingLabel,
   filterParking,
   flatAllocationCount,
@@ -24,7 +23,7 @@ import { ParkingIllustration } from './ParkingIllustration';
 import './parking.css';
 import { ParkingBulkManage } from './ParkingBulkManage';
 
-type Action = 'create' | 'edit' | 'assign' | 'view' | 'vehicle' | 'unassign' | 'delete';
+type Action = 'create' | 'edit' | 'assign' | 'view' | 'unassign' | 'delete';
 type Editor = { action: Action; slot?: Row };
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Parking action failed. Please try again.';
@@ -213,10 +212,7 @@ function ParkingContent({ session }: { session: Session }) {
                     {assigned ? 'Assigned' : 'Unassigned'}
                   </span>
                 </div>
-                <ParkingIllustration
-                  category={slotCategory(d)}
-                  hasVehicle={!!str(d.vehicleId) || !!number}
-                />
+                <ParkingIllustration category={slotCategory(d)} hasVehicle={assigned} />
                 <p className="parking-category">{slotCategory(d) || 'Category unavailable'}</p>
                 <dl>
                   <div>
@@ -246,9 +242,6 @@ function ParkingContent({ session }: { session: Session }) {
                     <>
                       <button disabled={!ready} onClick={() => open('view')}>
                         View allocation
-                      </button>
-                      <button disabled={!ready} onClick={() => open('vehicle')}>
-                        {str(d.vehicleId) ? 'Change / remove vehicle' : 'Associate vehicle'}
                       </button>
                       <button disabled={!ready} onClick={() => open('unassign')}>
                         Unassign Parking
@@ -299,7 +292,6 @@ const titles: Record<Action, string> = {
   edit: 'Edit Parking Slot',
   assign: 'Assign Parking',
   view: 'Parking allocation',
-  vehicle: 'Manage associated vehicle',
   unassign: 'Unassign Parking',
   delete: 'Delete Parking Slot',
 };
@@ -331,7 +323,6 @@ function ParkingEditor({
   const [category, setCategory] = useState<ParkingCategory>(slotCategory(d) || 'Car');
   const [notes, setNotes] = useState(str(d.notes));
   const [flatId, setFlatId] = useState(assignedFlatId(d));
-  const [vehicleId, setVehicleId] = useState(str(d.vehicleId));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const locked = useRef(false),
@@ -349,20 +340,13 @@ function ParkingEditor({
       f.data.isActive !== false &&
       !['deleted', 'removed', 'rejected'].includes(str(f.data.status).toLowerCase()),
   );
-  const choices = slot ? availableVehicles(vehicles, flat, residents, slots, slot) : [];
   const metadata = action === 'create' || action === 'edit';
-  const allocation = action === 'assign' || action === 'vehicle';
   const count = flatAllocationCount(slots, flatId),
     limit = parkingLimit(session.community!.data);
-  const currentVehicleMissing = !!vehicleId && !choices.some((v) => v.id === vehicleId);
   async function submit() {
     if (locked.current || action === 'view') return;
     if (action === 'assign' && (!allowedFlats.some((f) => f.id === flatId) || count >= limit)) {
       setError('Choose an available flat below its parking limit.');
-      return;
-    }
-    if (allocation && currentVehicleMissing) {
-      setError('Select a compatible vehicle or choose no associated vehicle.');
       return;
     }
     locked.current = true;
@@ -404,16 +388,7 @@ function ParkingEditor({
           session,
           {
             name: 'allocateParkingSlot',
-            payload: { slotId, flatId, vehicleId: vehicleId || null },
-          },
-          signal,
-        );
-      else if (action === 'vehicle')
-        await mutateParking(
-          session,
-          {
-            name: 'setParkingSlotVehicleAssociation',
-            payload: { slotId, vehicleId: vehicleId || null },
+            payload: { slotId, flatId, vehicleId: null },
           },
           signal,
         );
@@ -446,10 +421,7 @@ function ParkingEditor({
         <fieldset disabled={busy}>
           {slot && (
             <div className="parking-allocation-preview">
-              <ParkingIllustration
-                category={slotCategory(d)}
-                hasVehicle={!!str(d.vehicleId) || !!vehicleNumber(d)}
-              />
+              <ParkingIllustration category={slotCategory(d)} hasVehicle={isAssigned(d)} />
               <div>
                 <strong>
                   {str(d.slotNumber)} · {slotCategory(d) || 'Unknown category'}
@@ -500,8 +472,8 @@ function ParkingEditor({
               </label>
               {isAssigned(d) && str(d.vehicleId) && (
                 <p className="muted">
-                  Changing category requires a compatible associated vehicle. Remove the association
-                  first if needed.
+                  Changing category requires a compatible associated vehicle. The Resident must
+                  remove an incompatible association first.
                 </p>
               )}
               <label>
@@ -524,7 +496,6 @@ function ParkingEditor({
                   onChange={(e) => {
                     setBuildingId(e.target.value);
                     setFlatId('');
-                    setVehicleId('');
                   }}
                 >
                   <option value="">Select building</option>
@@ -542,7 +513,6 @@ function ParkingEditor({
                   value={flatId}
                   onChange={(e) => {
                     setFlatId(e.target.value);
-                    setVehicleId('');
                   }}
                 >
                   <option value="">Select flat / unit</option>
@@ -559,34 +529,6 @@ function ParkingEditor({
                   Existing allocations: {count} / {limit} permitted slots
                 </p>
               )}
-            </>
-          )}
-          {allocation && (
-            <>
-              {action === 'vehicle' && (
-                <p>Flat / Unit: {flat ? flatLabel(flat) : str(d.allocatedUnitLabel) || flatId}</p>
-              )}
-              <label>
-                Associate vehicle (optional)
-                <select
-                  value={vehicleId}
-                  onChange={(e) => setVehicleId(e.target.value)}
-                  disabled={!flatId}
-                >
-                  <option value="">No associated vehicle</option>
-                  {currentVehicleMissing && (
-                    <option value={vehicleId} disabled>
-                      Current vehicle unavailable — choose another or remove
-                    </option>
-                  )}
-                  {choices.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {vehicleNumber(v.data) || v.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="muted">The slot is assigned to the flat. A vehicle is optional.</p>
             </>
           )}
           {action === 'view' && (

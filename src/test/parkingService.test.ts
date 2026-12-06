@@ -17,7 +17,7 @@ beforeEach(() => {
   });
   m.call.mockResolvedValue({ communityId: 'community-1', slotId: 's1' });
 });
-it('uses the exact six P1 request contracts and unwraps the existing call helper response', async () => {
+it('uses the exact five P1 request contracts and unwraps the existing call helper response', async () => {
   const requests = [
     {
       name: 'createParkingSlot',
@@ -25,7 +25,6 @@ it('uses the exact six P1 request contracts and unwraps the existing call helper
     },
     { name: 'allocateParkingSlot', payload: { slotId: 's1', flatId: 'f1', vehicleId: null } },
     { name: 'unallocateParkingSlot', payload: { slotId: 's1' } },
-    { name: 'setParkingSlotVehicleAssociation', payload: { slotId: 's1', vehicleId: null } },
     {
       name: 'updateParkingSlotMetadata',
       payload: { slotId: 's1', slotNumber: 'C-17', slotType: 'Two Wheeler', notes: 'Covered' },
@@ -38,7 +37,7 @@ it('uses the exact six P1 request contracts and unwraps the existing call helper
   }
   expect(m.get.mock.calls.map(([path]) => path)).toEqual([
     'buildings/b1',
-    ...Array(5).fill('parkingSlots/s1'),
+    ...Array(4).fill('parkingSlots/s1'),
   ]);
 });
 it('rejects resident and Super Admin access before reads or calls', async () => {

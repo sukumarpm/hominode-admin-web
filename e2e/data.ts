@@ -1,3 +1,4 @@
+import { parkingFixture } from './parkingFixture';
 import { type Row, type Session } from '../src/models';
 export { safeUrl, titleOf } from '../src/data';
 export type { Resource, Module } from '../src/data';
@@ -9,6 +10,10 @@ export const useAdminV2PaymentProofs = () => empty;
 export const useAdminV2RecurringSchedules = () => empty;
 const at = new Date('2026-09-02T10:24:00');
 export function useRows(s: Session, module: Module): Resource {
+  if (location.pathname === '/parking') {
+    const parking = parkingFixture(s, module);
+    if (parking) return parking;
+  }
   const fixtures: Partial<Record<Module, Record<string, unknown>[]>> = {
     residents: [
       {

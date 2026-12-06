@@ -4,6 +4,7 @@ import { Boundary } from './components';
 import { AccountDeletionRequests } from './AccountDeletionRequests';
 import { Notifications } from './Notifications';
 import { Dashboard } from './Dashboard';
+import { ParkingManagement } from './ParkingManagement';
 import { type Module } from './data';
 import { call } from './firebase';
 import { Login } from './Login';
@@ -255,7 +256,7 @@ export function App() {
             <Route path="login" element={<Navigate to="/dashboard" replace />} />
             <Route element={<OperationsGuard />}>
               {Object.entries(adminModules)
-                .filter(([path]) => !['events', 'bookings', 'notifications'].includes(path))
+                .filter(([path]) => !['events', 'bookings', 'notifications', 'parking'].includes(path))
                 .map(([path, module]) => (
                   <Route
                     key={path}
@@ -273,6 +274,7 @@ export function App() {
                   element={<ModulePage module="bookings" routeName="bookings" />}
                 />
               </Route>
+              <Route path="parking" element={<ParkingManagement />} />
               <Route path="community" element={<CommunityPage />} />
               <Route path="account-deletion-requests" element={<AccountDeletionRequests />} />
               <Route path="notifications" element={<Notifications />} />

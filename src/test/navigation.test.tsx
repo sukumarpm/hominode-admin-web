@@ -210,3 +210,15 @@ describe('protected nested routes', () => {
       expect(value.switchCommunity).toHaveBeenCalledWith('community-2');
     });
 });
+
+if (APP_ROLE === 'admin') it('opens the enhanced Parking module through the existing route and aliases while retaining Vehicles', async () => {
+  const {router} = mount('/parking_management');
+  expect(await screen.findByRole('heading', {name:'Parking Management',level:1})).toBeInTheDocument();
+  const shell = screen.getByTestId('app-shell');
+  expect(screen.getAllByRole('link',{name:'Parking'}).some(link=>link.getAttribute('href')==='/parking')).toBe(true);
+  await act(()=>router.navigate('/resident-vehicles'));
+  expect(await screen.findByRole('heading',{name:'Vehicles',level:1})).toBeInTheDocument();
+  await act(()=>router.navigate('/admin/parking'));
+  expect(await screen.findByRole('heading',{name:'Parking Management',level:1})).toBeInTheDocument();
+  expect(screen.getByTestId('app-shell')).toBe(shell);
+});

@@ -1,0 +1,111 @@
+.parking-bulk-menu {
+  position: relative;
+}
+.parking-bulk-menu > summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  border: 1px solid #a9bfd6;
+  border-radius: 11px;
+  background: white;
+  color: #164c76;
+  list-style: none;
+}
+.parking-bulk-menu > div {
+  position: absolute;
+  right: 0;
+  top: 52px;
+  z-index: 20;
+  background: white;
+  padding: 12px;
+  box-shadow: 0 10px 35px #19395930;
+  border-radius: 12px;
+  width: 260px;
+  display: grid;
+  gap: 8px;
+}
+dialog.parking-bulk-dialog {
+  width: min(1000px, calc(100vw - 28px));
+  max-width: 1000px;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.parking-bulk-dialog fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+}
+.parking-bulk-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.parking-bulk-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.parking-bulk-dialog input:not([type='checkbox']),
+.parking-bulk-dialog select {
+  width: 100%;
+  min-width: 0;
+}
+.parking-bulk-steps {
+  color: #2b607f;
+  background: #edf5fc;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 0 0 22px;
+}
+.parking-bulk-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.parking-bulk-table {
+  max-height: 380px;
+  overflow: auto;
+  margin: 20px 0;
+}
+.parking-bulk-table table {
+  min-width: 760px;
+}
+.parking-bulk-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.parking-bulk-dialog .parking-bulk-confirm,
+.parking-bulk-flats label {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.parking-bulk-flats {
+  display: grid;
+  gap: 10px;
+  max-height: 200px;
+  overflow: auto;
+}
+@media (max-width: 600px) {
+  .parking-bulk-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .parking-bulk-dialog .dialog-heading h2 {
+    font-size: 18px;
+  }
+}
+.parking-bulk-dialog input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  margin: 1px 0 0;
+}
+.parking-bulk-dialog .parking-bulk-confirm {
+  justify-content: flex-start;
+  font-size: 13px;
+  line-height: 1.5;
+}

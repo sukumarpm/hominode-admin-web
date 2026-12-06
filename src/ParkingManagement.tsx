@@ -22,6 +22,7 @@ import {
 import { mutateParking, requireParkingAdmin } from './parkingService';
 import { ParkingIllustration } from './ParkingIllustration';
 import './parking.css';
+import { ParkingBulkManage } from './ParkingBulkManage';
 
 type Action = 'create' | 'edit' | 'assign' | 'view' | 'vehicle' | 'unassign' | 'delete';
 type Editor = { action: Action; slot?: Row };
@@ -84,6 +85,14 @@ function ParkingContent({ session }: { session: Session }) {
           >
             <Plus size={16} /> Add Parking Slot
           </button>
+          <ParkingBulkManage
+            session={session}
+            buildings={buildings.rows}
+            flats={flats.rows}
+            slots={slots.rows}
+            disabled={!ready}
+            onRefresh={() => setRevision((r) => r + 1)}
+          />
         </div>
       </header>
       {notice && (

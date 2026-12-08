@@ -90,7 +90,7 @@ it('cancels managed bookings through the trusted callable', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() =>
-    expect(m.call).toHaveBeenCalledWith('cancelAdminAmenityBooking', { bookingId: 'b' }),
+    expect(m.call).toHaveBeenCalledWith('confirmFacilityCancellation', { bookingId: 'b' }),
   );
 });
 it('leaves legacy booking actions unchanged', () => {
@@ -114,4 +114,61 @@ it('expired reservations cannot be verified and unavailable refund history does 
   expect(
     screen.queryByRole('button', { name: 'Record exceptional refund' }),
   ).not.toBeInTheDocument();
+});
+
+it('timely reported payments remain verifiable after original deadline and can be rejected', async () => {
+  const reported = {
+    ...base,
+    paymentStatus: 'payment_reported',
+    reservationExpiresAt: { toMillis: () => Date.now() - 60000 },
+    bookingStartAt: { toMillis: () => Date.now() + 3600000 },
+    paymentReport: { status: 'reported', transactionReference: 'UTR-123' },
+    cancellationStatus: 'requested',
+  };
+  m.get.mockResolvedValue({ exists: () => true, data: () => reported });
+  render(<FacilityBookingActions session={makeSession()} id="b" data={reported} />);
+  expect(screen.getByRole('button', { name: 'Verify payment' })).toBeEnabled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Reject payment report and release reservation' }),
+  );
+  fireEvent.change(screen.getByLabelText('Rejection reason'), {
+    target: { value: 'Not received' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() =>
+    expect(m.call).toHaveBeenCalledWith('rejectFacilityPaymentReport', {
+      bookingId: 'b',
+      reason: 'Not received',
+    }),
+  );
+});
+it('cancellation with a completed external refund uses one atomic callable', async () => {
+  const paid = { ...base, status: 'confirmed', paymentStatus: 'paid', facilityTransactionId: 'tx' };
+  m.get.mockResolvedValue({ exists: () => true, data: () => paid });
+  render(<FacilityBookingActions session={makeSession()} id="b" data={paid} />);
+  await screen.findByText(/Remaining refundable/);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm cancellation with exceptional refund' }),
+  );
+  fireEvent.change(screen.getByLabelText('Amount (INR)'), { target: { value: '50' } });
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Exceptional decision' } });
+  fireEvent.change(screen.getByLabelText('Transaction reference / cash voucher'), {
+    target: { value: 'voucher-1' },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() =>
+    expect(m.call).toHaveBeenCalledWith(
+      'confirmFacilityCancellation',
+      expect.objectContaining({
+        bookingId: 'b',
+        refund: expect.objectContaining({
+          amountMinor: 5000,
+          payoutCompleted: true,
+          communityFundsConfirmed: true,
+        }),
+      }),
+    ),
+  );
+  expect(m.call).not.toHaveBeenCalledWith('recordFacilityRefund', expect.anything());
 });

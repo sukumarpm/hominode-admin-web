@@ -359,6 +359,7 @@ function canCreate(s: Session, m: Module) {
   );
 }
 function moduleStatus(module: Module, data: Data) {
+  if(module==='bookings' && data.cancellationStatus==='requested')return 'Cancellation requested';
   if (module === 'visitors') {
     return visitorPhysicalLabel(data);
   }
@@ -2232,7 +2233,7 @@ function RecordDetails({
           ) : (
             <DetailFields
               visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
-              data={module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}
+              data={module==='bookings'?Object.fromEntries(Object.entries(d).filter(([key])=>['amenityName','bookingDateKey','timeSlot','numberOfPeople','bookingType','notes','createdAt','cancellationReason'].includes(key))):module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}
             />
           )}
           {module === 'billing' && isV2Bill(d) && (

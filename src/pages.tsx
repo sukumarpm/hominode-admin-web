@@ -1,3 +1,5 @@
+import { facilityReportText } from './facilityFinance';
+import { FacilityBookingActions } from './FacilityBookingActions';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
@@ -2213,6 +2215,7 @@ function RecordDetails({
         </>
       ) : (
         <>
+          {module === 'bookings' && s.role === 'admin' && <FacilityBookingActions session={s} id={row.id} data={d} />}
           {module === 'facilities' && <FacilityGallery data={d} title={titleOf(d)} />}
           {module === 'residents' && <ProfilePhoto data={d} name={titleOf(d)} large />}
           {module === 'buildings' && (
@@ -2731,6 +2734,10 @@ function ReportData({ s }: { s: Session }) {
     const inr = (minor: number) => (minor / 100).toFixed(2);
     const safe = (value: string | number) => { const text = String(value); return /^[\s]*[=+@\-\t\r]/.test(text) ? `'${text}` : text; };
     const put = (values: Array<string | number>) => rows.push([values[0],values[1],fromDate || 'All history',toDate || 'Present',new Date(detailedReport.generatedAtMs).toISOString(),...values.slice(2)].map(safe));
+    if (!publicNotice) for (const resident of visibleRows) {
+      const summaryRow: Array<string|number> = Array(23).fill(''); summaryRow[0]='collection_activity';summaryRow[1]=detailedReport.communityId;summaryRow[2]=resident.residentId;summaryRow[3]=resident.identity.name;summaryRow[9]=facilityReportText(resident.facilityRefundActivity);summaryRow[11]='INR';put(summaryRow);
+      for (const refund of resident.facilityRefundActivity?.refunds ?? []) {const refundRow: Array<string|number> = Array(23).fill('');refundRow[0]='facility_refund';refundRow[1]=detailedReport.communityId;refundRow[2]=resident.residentId;refundRow[3]=resident.identity.name;refundRow[7]=String(refund.billId);refundRow[9]=String(refund.id);refundRow[11]='INR';refundRow[18]=inr(Number(refund.amountMinor));refundRow[19]=String(refund.payoutMethod);refundRow[20]=String(refund.payoutReference);refundRow[21]=new Date(Number(refund.payoutAtMs)).toISOString();put(refundRow);}
+    }
     for (const warning of detailedReport.coverageWarnings ?? []) {
       const warningRow: Array<string | number> = Array(23).fill('');
       warningRow[0] = 'coverage_warning'; warningRow[1] = detailedReport.communityId;
@@ -2843,7 +2850,9 @@ function ReportData({ s }: { s: Session }) {
       ['partially paid count', report.liabilitySummary.statusCounts.partially_paid],
       ['paid count', report.liabilitySummary.statusCounts.paid],
       ['overdue count', report.liabilitySummary.statusCounts.overdue],
-      ['collections received minor', report.collectionActivity.totalReceivedMinor],
+      ['gross collections minor', report.collectionActivity.totalReceivedMinor],
+      ['facility refunds minor', report.facilityRefundActivity?.facilityRefundsMinor ?? 'Unavailable'],
+      ['net collections minor', report.facilityRefundActivity?.netCollectionsMinor ?? 'Unavailable'],
       ['transaction count', report.collectionActivity.transactionCount],
       ['upi count', report.collectionActivity.methods.upi.count],
       ['upi amount minor', report.collectionActivity.methods.upi.totalMinor],
@@ -2951,6 +2960,7 @@ function ReportData({ s }: { s: Session }) {
           {!selectedResident && <div className="financial-report-residents" role="listbox" aria-label="Residents">{matchingResidents.map((row) => <button type="button" role="option" aria-selected={false} key={row.residentId} onClick={() => {setSelectedResidentId(row.residentId); setResidentSearch(`${row.identity.name} · ${row.identity.phone} · ${row.identity.unit} · ${row.identity.deleted ? 'Deleted' : 'Active'}`); setDetailedReport(null);}}>{row.identity.name || 'Resident'} · {row.identity.phone || 'Phone unavailable'} · {row.identity.unit || 'Unit unavailable'} · {row.identity.deleted ? 'Deleted' : 'Active'}</button>)}</div>}
         </div>}
         <div className="financial-report-actions">{(reportMode === 'all' || selectedResident) && <button className="primary" disabled={detailedLoading || (!!fromDate && !!toDate && toDate < fromDate)} onClick={() => void generateDetailedReport()}>{detailedLoading ? 'Generating…' : 'Generate Report'}</button>}</div>
+        {detailedReport && visibleRows.map(row => <p key={row.residentId}>{row.identity.name}: {facilityReportText(row.facilityRefundActivity)}{row.facilityRefundActivity?.refunds?.map(refund=><span key={String(refund.id)}> · Facility refund INR {(Number(refund.amountMinor)/100).toFixed(2)} · {String(refund.payoutMethod)} · Bill {String(refund.billId)} · {new Date(Number(refund.payoutAtMs)).toISOString()}</span>)}</p>)}
         {detailedReport && <div className="financial-report-actions report-filters">
           <label><span>Search resident, unit or description</span><input aria-label="Search dues" value={duesSearch} onChange={(event) => setDuesSearch(event.target.value)} /></label>
           <label><span>Charge category</span><select aria-label="Charge category" value={chargeFilter} onChange={(event) => setChargeFilter(event.target.value)}><option value="all">All categories</option>{chargeCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
@@ -3130,8 +3140,8 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
           <strong>{formatInrMinorUnits(report.liabilitySummary.billedMinor)}</strong>
         </article>
         <article className="financial-report-kpi">
-          <span>Collections received</span>
-          <strong>{formatInrMinorUnits(totalReceivedMinor)}</strong>
+          <span>Gross collections</span>
+          <strong>{formatInrMinorUnits(totalReceivedMinor)}</strong><p>{facilityReportText(report.facilityRefundActivity)}</p>
         </article>
         <article className="financial-report-kpi">
           <span>Outstanding</span>

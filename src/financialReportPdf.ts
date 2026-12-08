@@ -1,3 +1,4 @@
+import { facilityReportText } from './facilityFinance';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { DetailedFinancialReport, DetailedFinancialReportRow } from './actions';
@@ -134,6 +135,15 @@ export async function createFinancialReportPdf(input: FinancialPdfInput): Promis
   doc.text(`Community timezone: ${timeZone}`, rightX, 32, { align: 'right', maxWidth: rightWidth });
 
   let bodyY = headerHeight + 6;
+  if (!filters.privacySafe) for (const row of rows) {
+    if (bodyY > doc.internal.pageSize.getHeight()-30) {doc.addPage();bodyY=20;}
+    const text = `${filters.privacySafe ? 'Collection activity' : row.identity.name}: ${facilityReportText(row.facilityRefundActivity)}`;
+    doc.setFontSize(8); doc.text(text, margin, bodyY, {maxWidth: pageWidth-margin*2}); bodyY += 10;
+    for (const refund of row.facilityRefundActivity?.refunds ?? []) {
+      if (bodyY > doc.internal.pageSize.getHeight()-20) {doc.addPage();bodyY=20;}
+      doc.text(`Facility refund ${refund.id}: INR ${(Number(refund.amountMinor)/100).toFixed(2)}; ${refund.payoutMethod}; ${new Date(Number(refund.payoutAtMs)).toISOString()}`,margin,bodyY,{maxWidth:pageWidth-margin*2});bodyY+=8;
+    }
+  }
   if (mode === 'all') {
     const filterText = [filters.from && `From ${filters.from}`, filters.to && `To ${filters.to}`, filters.duesOnly && 'Outstanding only', filters.category !== 'all' && `Category ${displayLabel(filters.category)}`, filters.search && (filters.privacySafe ? 'Resident/unit search applied' : `Search ${filters.search}`)].filter(Boolean).join(' · ') || 'All accounts and charges';
     doc.setFillColor(242, 246, 249);

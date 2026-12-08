@@ -1,0 +1,239 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  doc,
+  getDocFromServer,
+  collection,
+  query,
+  where,
+  getDocsFromServer,
+} from 'firebase/firestore';
+import { call, firebase } from './firebase';
+import { currentAuthority } from './actions';
+import type { Data, Session } from './models';
+import { facilityAmount } from './facilityFinance';
+export function FacilityBookingActions({
+  session,
+  id,
+  data,
+}: {
+  session: Session;
+  id: string;
+  data: Data;
+}) {
+  const [booking, setBooking] = useState(data),
+    [refunded, setRefunded] = useState<number>(),
+    [mode, setMode] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    [method, setMethod] = useState('cash'),
+    [amount, setAmount] = useState(''),
+    [reference, setReference] = useState(''),
+    [reason, setReason] = useState(''),
+    [when, setWhen] = useState(''),
+    [confirmed, setConfirmed] = useState(false),
+    [, tick] = useState(0);
+  const lock = useRef(false),
+    attempt = useRef('');
+  const load = async () => {
+    const snap = await getDocFromServer(doc(firebase().db, 'bookings', id));
+    if (!snap.exists() || snap.data().communityId !== session.community?.id)
+      throw Error('Booking access could not be verified.');
+    const b = snap.data();
+    setBooking(b);
+    if (b.paymentStatus === 'paid') {
+      setRefunded(undefined);
+      const rows = await getDocsFromServer(
+        query(
+          collection(firebase().db, 'facilityRefundTransactions'),
+          where('communityId', '==', session.community!.id),
+          where('transactionId', '==', b.facilityTransactionId),
+        ),
+      );
+      let total = 0;
+      for (const row of rows.docs) {
+        const n = row.data().amountMinor;
+        if (!Number.isSafeInteger(n) || n <= 0) throw Error('Invalid refund history.');
+        total += n;
+      }
+      if (!Number.isSafeInteger(total) || total > Number(b.amountMinor))
+        throw Error('Invalid refund history.');
+      setRefunded(total);
+    } else setRefunded(0);
+  };
+  useEffect(() => {
+    if (data.facilityFinancialVersion !== 1) return;
+    let live = true;
+    void load().catch(() => {
+      if (live) setError('Unable to verify booking and refund history.');
+    });
+    const timer = setInterval(() => tick((n) => n + 1), 15000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [id, session]);
+  if (booking.facilityFinancialVersion !== 1) return null;
+  const expiry = (booking.reservationExpiresAt as { toMillis?: () => number })?.toMillis?.() || 0;
+  const expired = booking.paymentStatus === 'awaiting_payment' && Date.now() >= expiry;
+  const remaining = refunded === undefined ? undefined : Number(booking.amountMinor) - refunded;
+  function open(next: string) {
+    attempt.current = crypto.randomUUID();
+    setMode(next);
+    setError('');
+    setConfirmed(false);
+    setAmount(next === 'verify' ? (Number(booking.amountMinor) / 100).toFixed(2) : '');
+    setReference('');
+    setReason('');
+    setWhen(new Date().toISOString());
+  }
+  async function save() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await currentAuthority(session);
+      if (mode === 'cancel') await call('cancelAdminAmenityBooking', { bookingId: id });
+      else {
+        const n = facilityAmount(amount);
+        if (!confirmed) throw Error('Confirm the completed payment.');
+        if (!/(Z|[+-]\d\d:\d\d)$/.test(when)) throw Error('Enter an ISO timestamp with timezone.');
+        const at = Date.parse(when);
+        if (!Number.isFinite(at) || at > Date.now()) throw Error('Invalid actual payment date.');
+        if (mode === 'verify') {
+          if (n !== booking.amountMinor) throw Error('The exact booking amount is required.');
+          await call('verifyFacilityPayment', {
+            bookingId: id,
+            amountMinor: n,
+            paymentMethod: method,
+            paymentReference: reference.trim() || null,
+            receivedAtMs: at,
+            paymentReceived: true,
+            idempotencyKey: attempt.current,
+          });
+        } else {
+          if (remaining === undefined || n > remaining || !reason.trim() || !reference.trim())
+            throw Error('Check remaining refundable amount, reason and payout reference.');
+          await call('recordFacilityRefund', {
+            bookingId: id,
+            transactionId: booking.facilityTransactionId,
+            amountMinor: n,
+            reason: reason.trim(),
+            payoutMethod: method,
+            payoutAtMs: at,
+            payoutReference: reference.trim(),
+            fundingSource: 'community',
+            communityFundsConfirmed: true,
+            payoutCompleted: true,
+            idempotencyKey: attempt.current,
+          });
+        }
+      }
+      await load();
+      setMode('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Operation failed.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Facility payment">
+      <p>
+        Booking: {expired ? 'expired' : String(booking.status)} · Payment:{' '}
+        {expired ? 'expired' : String(booking.paymentStatus)}
+      </p>
+      {expiry > 0 && (
+        <p>Reservation expiry: {new Date(expiry).toLocaleString()} (your local time)</p>
+      )}
+      {booking.paymentStatus === 'paid' && (
+        <p>
+          Original payment: ₹{(Number(booking.amountMinor) / 100).toFixed(2)} · Refunded:{' '}
+          {refunded === undefined ? 'Unavailable' : `₹${(refunded / 100).toFixed(2)}`} · Remaining
+          refundable: {remaining === undefined ? 'Unavailable' : `₹${(remaining / 100).toFixed(2)}`}
+        </p>
+      )}
+      {!mode && (
+        <div className="page-actions">
+          {booking.paymentStatus === 'awaiting_payment' && !expired && (
+            <button onClick={() => open('verify')}>Verify payment</button>
+          )}
+          {['pending', 'confirmed', 'approved'].includes(String(booking.status)) && (
+            <button onClick={() => open('cancel')}>Cancel booking</button>
+          )}
+          {booking.paymentStatus === 'paid' && remaining !== undefined && remaining > 0 && (
+            <button onClick={() => open('refund')}>Record exceptional refund</button>
+          )}
+        </div>
+      )}
+      {mode && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <fieldset disabled={busy}>
+            {mode === 'cancel' ? (
+              <p>Cancel this booking? Original payments remain recorded; no refund is made.</p>
+            ) : (
+              <>
+                <p>
+                  {mode === 'refund'
+                    ? 'Record a refund already paid externally from community funds. Payments are non-refundable by default.'
+                    : 'Verify the actual payment received.'}
+                </p>
+                <label>
+                  Amount (INR)
+                  <input required value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </label>
+                <label>
+                  Method
+                  <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="upi">Direct UPI</option>
+                  </select>
+                </label>
+                <label>
+                  Actual payment timestamp (ISO, with timezone)
+                  <input required value={when} onChange={(e) => setWhen(e.target.value)} />
+                </label>
+                <label>
+                  Transaction reference / cash voucher
+                  <input
+                    required={mode === 'refund' || method !== 'cash'}
+                    value={reference}
+                    onChange={(e) => setReference(e.target.value)}
+                  />
+                </label>
+                {mode === 'refund' && (
+                  <label>
+                    Reason
+                    <input required value={reason} onChange={(e) => setReason(e.target.value)} />
+                  </label>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  {mode === 'refund'
+                    ? 'I confirm this payout is complete and used community funds, not personal funds.'
+                    : 'I confirm this exact payment was received and verified.'}
+                </label>
+              </>
+            )}
+            <button type="submit">{busy ? 'Saving…' : 'Confirm'}</button>
+            <button type="button" onClick={() => setMode('')}>
+              Back
+            </button>
+          </fieldset>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

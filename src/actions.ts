@@ -1,3 +1,4 @@
+import { refundActivity } from './facilityFinance';
 import { scheduleInstant, localSchedule, communityZone } from './visitorPolicy';
 import {
   addDoc,
@@ -1294,6 +1295,7 @@ export interface BillingV2FinancialMethodSummary {
 }
 
 export interface BillingV2FinancialReport {
+  facilityRefundActivity?: ReturnType<typeof refundActivity>;
   success: true;
   schemaVersion: 1;
   communityId: string;
@@ -1326,6 +1328,7 @@ export interface BillingV2FinancialReport {
 }
 
 interface BillingV2FinancialReportRequest {
+  includeFacilityRefunds?: boolean;
   communityId: string;
   billingPeriod: string;
 }
@@ -1430,6 +1433,7 @@ function parseBillingV2FinancialReport(
     communityId: expectedCommunityId,
     billingPeriod: expectedBillingPeriod,
     generatedAtMs: root.generatedAtMs,
+    facilityRefundActivity: refundActivity(root.facilityRefundActivity),
     liabilitySummary: {
       billsCount: liabilitySummaryRecord.billsCount,
       billedMinor: liabilitySummaryRecord.billedMinor,
@@ -1488,6 +1492,7 @@ export async function getBillingV2FinancialReport(
   const payload: BillingV2FinancialReportRequest = {
     communityId: s.community.id,
     billingPeriod: period,
+    includeFacilityRefunds: true,
   };
 
   let response: unknown;
@@ -1505,6 +1510,7 @@ export async function getBillingV2FinancialReport(
 }
 
 export interface DetailedFinancialReportRow {
+  facilityRefundActivity?: ReturnType<typeof refundActivity>;
   residentId: string;
   identity: { name: string; phone: string; unit: string; residentType: string; deleted: boolean; completedAtMs?: number | null };
   bills: Array<{ billId: string; chargeCategory?: string; description: string; billingPeriod: string; amountMinor: number; paidMinor: number; creditAppliedMinor?: number; outstandingMinor: number; status: string; settlements: Array<{ transactionId: string; amountMinor: number; receivedAmountMinor: number; method: string; reference: string | null; receivedAtMs: number; createdAtMs: number }> }>;
@@ -1518,6 +1524,7 @@ export interface DetailedFinancialReportRow {
 }
 
 export interface DetailedFinancialReport {
+  facilityRefundActivity?: ReturnType<typeof refundActivity>;
   success: true;
   schemaVersion: 1;
   communityId: string;
@@ -1542,7 +1549,7 @@ export async function getAdminBillingV2DetailedReport(
   if (s.role !== 'admin' || s.profile.role !== 'admin') throw Error('An administrator is required.');
   if (!s.community || !s.profile.authorizedCommunityIds.includes(s.community.id)) throw Error('Select an authorized community.');
   if (!Number.isSafeInteger(range.fromMs) || !Number.isSafeInteger(range.toMs) || range.fromMs < 0 || range.toMs < range.fromMs || range.toMs > 253402300799999) throw Error('Choose a valid date range.');
-  const payload = { communityId: s.community.id, ...range, ...(residentId ? { residentId } : {}) };
+  const payload = { communityId: s.community.id, includeFacilityRefunds: true, ...range, ...(residentId ? { residentId } : {}) };
   let raw: unknown;
   try { raw = await (dependencies.invokeCall || ((name, data) => call(name, data)))('getAdminBillingV2DetailedReport', payload); }
   catch { throw Error('Financial report request failed.'); }
@@ -1563,6 +1570,8 @@ export async function getAdminBillingV2DetailedReport(
         !Array.isArray(row.bills) || !Array.isArray(row.payments) || !nonNegativeSafeInteger(row.billedMinor) ||
         !nonNegativeSafeInteger(row.paidMinor) || !nonNegativeSafeInteger(row.outstandingMinor)) throw Error('The detailed financial report could not be validated.');
   }
+  refundActivity(root.facilityRefundActivity);
+  for (const row of rows) refundActivity(row.facilityRefundActivity);
   return raw as DetailedFinancialReport;
 }
 

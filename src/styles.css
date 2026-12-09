@@ -3679,6 +3679,190 @@ dialog::backdrop {
   border-color: #cbdaf0;
 }
 
+.facility-booking-admin-card {
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid #dfe7f3;
+  border-radius: 16px;
+  background: #f9fbff;
+  display: grid;
+  gap: 14px;
+}
+
+.facility-booking-admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.facility-booking-admin-header h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #0f244d;
+}
+
+.facility-booking-admin-header p {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #627594;
+}
+
+.facility-booking-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.facility-booking-status-grid > div,
+.facility-booking-payment-lines > div,
+.facility-booking-more-grid > div {
+  border: 1px solid #e3eaf5;
+  border-radius: 12px;
+  background: #fff;
+  padding: 10px 12px;
+}
+
+.facility-booking-status-grid small,
+.facility-booking-payment-lines dt,
+.facility-booking-core dt,
+.facility-booking-more-grid dt {
+  display: block;
+  font-size: 11px;
+  color: #69809f;
+  margin-bottom: 3px;
+}
+
+.facility-booking-status-grid strong,
+.facility-booking-payment-lines dd,
+.facility-booking-core dd,
+.facility-booking-more-grid dd {
+  margin: 0;
+  font-size: 13px;
+  color: #102a53;
+  overflow-wrap: anywhere;
+}
+
+.facility-booking-core,
+.facility-booking-payment-lines,
+.facility-booking-more-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.facility-booking-payment-panel {
+  border: 1px solid #dde7f5;
+  border-radius: 14px;
+  background: #fff;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.facility-booking-payment-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.facility-booking-payment-header small {
+  color: #627594;
+  font-size: 12px;
+}
+
+.facility-booking-payment-header strong {
+  color: var(--accent);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.facility-booking-proof {
+  border-top: 1px solid #edf2fb;
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.facility-booking-proof p {
+  font-size: 12px;
+  color: #627594;
+}
+
+.facility-booking-actions,
+.facility-booking-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.facility-booking-actions > button,
+.facility-booking-form-actions > button {
+  min-width: 150px;
+  min-height: 42px;
+  border-radius: 11px;
+  justify-content: center;
+  padding-inline: 14px;
+}
+
+.facility-booking-form {
+  display: grid;
+  gap: 12px;
+}
+
+.facility-booking-form fieldset {
+  display: grid;
+  gap: 12px;
+}
+
+.facility-booking-form label {
+  gap: 6px;
+}
+
+.facility-booking-form label:has(input[type='checkbox']) {
+  flex-direction: row;
+  align-items: flex-start;
+  font-weight: 500;
+}
+
+.facility-booking-form label:has(input[type='checkbox']) input {
+  width: auto;
+  min-height: 0;
+  margin-top: 2px;
+}
+
+.facility-booking-more {
+  border-top: 1px solid #e3eaf5;
+  padding-top: 8px;
+}
+
+.facility-booking-more summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  list-style: none;
+}
+
+.facility-booking-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.facility-booking-more summary::after {
+  content: '▾';
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.facility-booking-more[open] summary::after {
+  content: '▴';
+}
+
+.facility-booking-more-grid {
+  margin-top: 10px;
+}
+
 @media (max-width: 1180px) {
   .facility-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3737,6 +3921,24 @@ dialog::backdrop {
 
   .facility-card-actions {
     padding: 10px 15px 14px;
+  }
+
+  .facility-booking-status-grid,
+  .facility-booking-core,
+  .facility-booking-payment-lines,
+  .facility-booking-more-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .facility-booking-payment-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .facility-booking-actions > button,
+  .facility-booking-form-actions > button {
+    min-width: 0;
+    flex: 1 1 100%;
   }
 }
 

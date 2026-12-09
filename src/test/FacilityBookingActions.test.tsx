@@ -62,8 +62,9 @@ it('shows remaining funds and records only a completed community-funded refund',
   m.get.mockResolvedValue({ exists: () => true, data: () => paid });
   m.query.mockResolvedValue({ docs: [{ data: () => ({ amountMinor: 5000 }) }] });
   render(<FacilityBookingActions session={makeSession()} id="b" data={paid} />);
-  await screen.findByText(/Remaining refundable: ₹200.00/);
-  fireEvent.click(screen.getByRole('button', { name: 'Record exceptional refund' }));
+  await screen.findByText('Remaining refundable');
+  await screen.findByText('₹200.00');
+  fireEvent.click(screen.getByRole('button', { name: 'Record refund' }));
   fireEvent.change(screen.getByLabelText('Amount (INR)'), { target: { value: '50' } });
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Exceptional decision' } });
   fireEvent.change(screen.getByLabelText('Transaction reference / cash voucher'), {
@@ -112,7 +113,7 @@ it('expired reservations cannot be verified and unavailable refund history does 
   render(<FacilityBookingActions session={makeSession()} id="b" data={paid} />);
   await screen.findByRole('alert');
   expect(
-    screen.queryByRole('button', { name: 'Record exceptional refund' }),
+    screen.queryByRole('button', { name: 'Record refund' }),
   ).not.toBeInTheDocument();
 });
 
@@ -129,7 +130,7 @@ it('timely reported payments remain verifiable after original deadline and can b
   render(<FacilityBookingActions session={makeSession()} id="b" data={reported} />);
   expect(screen.getByRole('button', { name: 'Verify payment' })).toBeEnabled();
   fireEvent.click(
-    screen.getByRole('button', { name: 'Reject payment report and release reservation' }),
+    screen.getByRole('button', { name: 'Reject report' }),
   );
   fireEvent.change(screen.getByLabelText('Rejection reason'), {
     target: { value: 'Not received' },
@@ -148,7 +149,7 @@ it('cancellation with a completed external refund uses one atomic callable', asy
   render(<FacilityBookingActions session={makeSession()} id="b" data={paid} />);
   await screen.findByText(/Remaining refundable/);
   fireEvent.click(
-    screen.getByRole('button', { name: 'Confirm cancellation with exceptional refund' }),
+    screen.getByRole('button', { name: 'Cancel + refund' }),
   );
   fireEvent.change(screen.getByLabelText('Amount (INR)'), { target: { value: '50' } });
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Exceptional decision' } });

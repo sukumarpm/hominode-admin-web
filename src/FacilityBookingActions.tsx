@@ -1,6 +1,15 @@
-import { facilityStatus, facilityDate } from './facilityPresentation';
+import {
+  facilityStatus,
+  facilityDate,
+  facilityBookingDate,
+  facilityBookingDateFromMs,
+  facilityTimeSlot,
+  facilityPaymentMethod,
+  facilityPeople,
+} from './facilityPresentation';
 import { uploadFacilityProof } from './facilityProof';
 import { StorageImage } from './privateImages';
+import { Pill } from './components';
 import { useEffect, useRef, useState } from 'react';
 import {
   doc,
@@ -15,36 +24,21 @@ import { currentAuthority } from './actions';
 import type { Data, Session } from './models';
 import { facilityAmount } from './facilityFinance';
 
-function readableLabel(value: unknown, fallback = 'Not recorded'): string {
-  const text = String(value ?? '')
-    .trim()
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ');
-  if (!text) return fallback;
-  return text
-    .split(' ')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
-}
+const METHODS = ['cash', 'bank_transfer', 'upi'];
 
-function paymentMethodLabel(value: unknown): string {
-  const method = String(value ?? '').trim().toLowerCase();
-  if (!method) return 'Not recorded';
-  if (method === 'upi') return 'UPI';
-  if (method === 'bank_transfer') return 'Bank transfer';
-  if (method === 'cash') return 'Cash';
-  return readableLabel(method);
-}
+/** The booking is managed by the facility payment workflow (or has a pending cancellation). */
+export const isManagedFacilityBooking = (b: Data) =>
+  b.facilityFinancialVersion === 1 || b.cancellationStatus === 'requested';
 
 function toMillis(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
     const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return parsed;
-    return 0;
+    return Number.isFinite(parsed) ? parsed : 0;
   }
-  if (value && typeof value === 'object' && typeof (value as { toMillis?: () => number }).toMillis === 'function') {
-    const millis = (value as { toMillis: () => number }).toMillis();
+  const t = value as { toMillis?: () => number } | null;
+  if (t && typeof t.toMillis === 'function') {
+    const millis = t.toMillis();
     return Number.isFinite(millis) ? millis : 0;
   }
   return 0;
@@ -54,6 +48,18 @@ function dateLabel(value: unknown, fallback = 'Not recorded'): string {
   const millis = toMillis(value);
   return millis > 0 ? facilityDate(millis) : fallback;
 }
+
+const text = (value: unknown, fallback = 'Not recorded') => {
+  const v = String(value ?? '').trim();
+  return v || fallback;
+};
+
+/** datetime-local value for "now"; the browser picker is bounded so a future receipt cannot be chosen. */
+const localNow = () => {
+  const d = new Date();
+  d.setSeconds(0, 0);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 export function FacilityBookingActions({
   session,
@@ -66,6 +72,7 @@ export function FacilityBookingActions({
 }) {
   const [booking, setBooking] = useState(data),
     [refunded, setRefunded] = useState<number>(),
+    [buildingName, setBuildingName] = useState(''),
     [mode, setMode] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -73,7 +80,7 @@ export function FacilityBookingActions({
     [amount, setAmount] = useState(''),
     [reference, setReference] = useState(''),
     [reason, setReason] = useState(''),
-    [when, setWhen] = useState(''),
+    [receivedAt, setReceivedAt] = useState(''),
     [confirmed, setConfirmed] = useState(false),
     [, tick] = useState(0);
   const [proof, setProof] = useState<File>();
@@ -107,11 +114,21 @@ export function FacilityBookingActions({
     } else setRefunded(0);
   };
   useEffect(() => {
-    if (data.facilityFinancialVersion !== 1 && data.cancellationStatus !== 'requested') return;
+    if (!isManagedFacilityBooking(data)) return;
     let live = true;
     void load().catch(() => {
       if (live) setError('Unable to verify booking and refund history.');
     });
+    // The booking stores only the building ID; resolve its name from community-scoped data.
+    const buildingId = String(data.buildingId ?? '').trim();
+    if (!data.buildingName && buildingId && !buildingId.includes('/'))
+      void getDocFromServer(doc(firebase().db, 'buildings', buildingId))
+        .then((snap) => {
+          const b = snap.exists() ? snap.data() : undefined;
+          if (live && b?.communityId === session.community?.id)
+            setBuildingName(text(b?.buildingName ?? b?.name, ''));
+        })
+        .catch(() => undefined);
     const timer = setInterval(() => {
       tick((n) => n + 1);
       void load().catch(() => {
@@ -123,7 +140,7 @@ export function FacilityBookingActions({
       clearInterval(timer);
     };
   }, [id, session]);
-  if (booking.facilityFinancialVersion !== 1 && booking.cancellationStatus !== 'requested') return null;
+  if (!isManagedFacilityBooking(booking)) return null;
   const expiry =
     (
       (booking.paymentStatus === 'payment_reported'
@@ -135,6 +152,19 @@ export function FacilityBookingActions({
     booking.facilityFinancialVersion === 1 &&
     Date.now() >= expiry;
   const remaining = refunded === undefined ? undefined : Number(booking.amountMinor) - refunded;
+  const paymentReport =
+    booking.paymentReport && typeof booking.paymentReport === 'object'
+      ? (booking.paymentReport as Data)
+      : null;
+  const reportedMethod = METHODS.includes(String(paymentReport?.paymentMethod))
+    ? String(paymentReport?.paymentMethod)
+    : '';
+  const reportedReference = String(paymentReport?.transactionReference ?? '').trim();
+  const isVerify = mode.endsWith('verify'),
+    isRefund = mode.endsWith('refund');
+  // A live resident report already carries the method and reference; the Admin only confirms them.
+  const reuseReport =
+    isVerify && paymentReport?.status === 'reported' && !!reportedMethod && !!reportedReference;
   function open(next: string) {
     attempt.current = crypto.randomUUID();
     setMode(next);
@@ -142,19 +172,12 @@ export function FacilityBookingActions({
     uploadedProof.current = undefined;
     setError('');
     setConfirmed(false);
-    setAmount(next.endsWith('verify') ? (Number(booking.amountMinor) / 100).toFixed(2) : '');
-    setMethod(
-      next.endsWith('verify') && booking.paymentReport
-        ? String((booking.paymentReport as Data).paymentMethod || 'cash')
-        : 'cash',
-    );
-    setReference('');
+    setAmount('');
+    setMethod(next.endsWith('verify') && reportedMethod ? reportedMethod : 'cash');
+    setReference(next.endsWith('verify') ? reportedReference : '');
     setReason('');
-    setWhen(
-      next.endsWith('verify') && booking.paymentReport
-        ? ''
-        : new Date().toISOString().slice(0, 16) + 'Z',
-    );
+    // The actual receipt/payout time is never defaulted: the Admin must state it.
+    setReceivedAt('');
   }
   async function save() {
     if (lock.current) return;
@@ -166,12 +189,18 @@ export function FacilityBookingActions({
       if (mode === 'reject') await call('rejectFacilityPaymentReport', { bookingId: id, reason });
       else if (mode === 'cancel') await call('confirmFacilityCancellation', { bookingId: id });
       else {
-        const n = facilityAmount(amount);
+        const n = isVerify ? Number(booking.amountMinor) : facilityAmount(amount);
         if (!confirmed) throw Error('Confirm the completed payment.');
-        if (!/(Z|[+-]\d\d:\d\d)$/.test(when)) throw Error('Enter an ISO timestamp with timezone.');
-        const at = Date.parse(when);
-        if (!Number.isFinite(at) || at > Date.now()) throw Error('Invalid actual payment date.');
-        if (mode.endsWith('verify')) {
+        if (!receivedAt)
+          throw Error(
+            isRefund
+              ? 'Select the actual payout date and time.'
+              : 'Select when the payment was actually received.',
+          );
+        const at = new Date(receivedAt).getTime();
+        if (!Number.isFinite(at) || at > Date.now())
+          throw Error('Actual date and time cannot be in the future.');
+        if (isVerify) {
           if (n !== booking.amountMinor) throw Error('The exact booking amount is required.');
           await call('verifyFacilityPayment', {
             bookingId: id,
@@ -220,42 +249,57 @@ export function FacilityBookingActions({
       setBusy(false);
     }
   }
-  const paymentReport =
-    booking.paymentReport && typeof booking.paymentReport === 'object'
-      ? (booking.paymentReport as Data)
-      : null;
-  const facilityName = String(booking.amenityName || booking.facilityName || 'Facility booking');
-  const bookingDate = dateLabel(booking.bookingStartAt || booking.date || booking.bookingDate);
-  const timeSlot = readableLabel(booking.timeSlot || booking.slotLabel, 'Not recorded');
-  const resident = readableLabel(
-    booking.residentName || booking.userName || booking.residentId,
-    'Not recorded',
-  );
-  const building = readableLabel(booking.buildingName || booking.buildingId, 'Not recorded');
-  const unit = readableLabel(booking.flatLabel || booking.unitLabel || booking.flatId, 'Not recorded');
-  const participants =
-    Number.isFinite(Number(booking.numberOfPeople)) && Number(booking.numberOfPeople) > 0
-      ? `${Number(booking.numberOfPeople)} participant${Number(booking.numberOfPeople) === 1 ? '' : 's'}`
-      : 'Not recorded';
+  const zone = session.community?.data.timeZone as string | undefined;
+  const bookingDate =
+    facilityBookingDate(booking.bookingDateKey) ||
+    (toMillis(booking.date) > 0 ? facilityBookingDateFromMs(toMillis(booking.date), zone) : '') ||
+    'Not recorded';
+  const people = Number(booking.numberOfPeople);
   const bookingStatus = facilityStatus(expired ? 'expired' : booking.status);
   const paymentStatus = facilityStatus(expired ? 'expired' : String(booking.paymentStatus));
   const cancellationStatus = facilityStatus(booking.cancellationStatus || 'Not requested');
+  const amountText = `₹${(Number(booking.amountMinor) / 100).toFixed(2)}`;
+  const canRefund =
+    booking.facilityFinancialVersion === 1 &&
+    Boolean(booking.facilityTransactionId) &&
+    booking.paymentStatus === 'paid' &&
+    remaining !== undefined &&
+    remaining > 0;
+  const actions: { key: string; label: string; kind: 'primary' | 'danger' | 'neutral' }[] = [];
+  if (
+    ['awaiting_payment', 'payment_reported'].includes(String(booking.paymentStatus)) &&
+    booking.facilityFinancialVersion === 1 &&
+    booking.status === 'pending' &&
+    !expired
+  )
+    actions.push({ key: 'verify', label: 'Verify payment', kind: 'primary' });
+  if (['pending', 'confirmed', 'approved'].includes(String(booking.status)))
+    actions.push({ key: 'cancel', label: 'Cancel booking', kind: 'danger' });
+  if (
+    Number(booking.amountMinor) > 0 &&
+    booking.paymentStatus !== 'paid' &&
+    (expired || ['cancelled', 'expired'].includes(String(booking.status)))
+  )
+    actions.push({ key: 'late_verify', label: 'Record late receipt', kind: 'neutral' });
+  if (Boolean(booking.paymentReport) && booking.paymentStatus !== 'paid')
+    actions.push({ key: 'reject', label: 'Reject report', kind: 'danger' });
+  if (canRefund) {
+    actions.push({ key: 'refund', label: 'Record refund', kind: 'neutral' });
+    actions.push({ key: 'cancel_refund', label: 'Cancel + refund', kind: 'danger' });
+  }
+  const destructiveMode = ['reject', 'cancel', 'cancel_refund'].includes(mode);
 
   return (
     <section className="facility-booking-admin-card" aria-label="Facility payment">
       <header className="facility-booking-admin-header">
         <div>
-          <h3>{facilityName}</h3>
-          <p>Booking ID: {id}</p>
+          <h3>{text(booking.amenityName ?? booking.facilityName, 'Facility booking')}</h3>
+          <p>Booking ID: {id.slice(0, 8).toUpperCase()}</p>
         </div>
-        <span className="pill">{bookingStatus}</span>
+        <Pill value={bookingStatus} />
       </header>
 
       <div className="facility-booking-status-grid">
-        <div>
-          <small>Booking</small>
-          <strong>{bookingStatus}</strong>
-        </div>
         <div>
           <small>Payment</small>
           <strong>{paymentStatus}</strong>
@@ -273,131 +317,119 @@ export function FacilityBookingActions({
         </div>
         <div>
           <dt>Time slot</dt>
-          <dd>{timeSlot}</dd>
+          <dd>{facilityTimeSlot(booking.timeSlot ?? booking.slotLabel) || 'Not recorded'}</dd>
         </div>
         <div>
           <dt>Resident</dt>
-          <dd>{resident}</dd>
+          <dd>{text(booking.residentName ?? booking.userName)}</dd>
         </div>
         <div>
           <dt>Building</dt>
-          <dd>{building}</dd>
+          <dd>{text(booking.buildingName || buildingName)}</dd>
         </div>
         <div>
           <dt>Unit</dt>
-          <dd>{unit}</dd>
+          <dd>{text(booking.flatLabel ?? booking.unitLabel ?? booking.flatId)}</dd>
         </div>
         <div>
           <dt>Participants</dt>
-          <dd>{participants}</dd>
+          <dd>{Number.isFinite(people) && people > 0 ? facilityPeople(people) : 'Not recorded'}</dd>
         </div>
       </dl>
 
       <section className="facility-booking-payment-panel">
         <div className="facility-booking-payment-header">
-          <small>Payment amount</small>
-          <strong>₹{(Number(booking.amountMinor) / 100).toFixed(2)}</strong>
+          <small>Booking amount</small>
+          <strong>{amountText}</strong>
         </div>
-        <dl className="facility-booking-payment-lines">
-          <div>
-            <dt>Status</dt>
-            <dd>{paymentStatus}</dd>
+        {expiry > 0 && booking.paymentStatus === 'awaiting_payment' && (
+          <p className="facility-booking-note">
+            Reservation expiry: {facilityDate(expiry)} (your local time)
+          </p>
+        )}
+        {paymentReport && (
+          <div className="facility-booking-payment-group">
+            <h4>Reported by resident</h4>
+            <dl className="facility-booking-payment-lines">
+              <div>
+                <dt>Method</dt>
+                <dd>{facilityPaymentMethod(paymentReport.paymentMethod)}</dd>
+              </div>
+              <div>
+                <dt>Reference</dt>
+                <dd>{text(paymentReport.transactionReference, 'Not provided')}</dd>
+              </div>
+              {toMillis(paymentReport.reportedAtMs) > 0 && (
+                <div>
+                  <dt>Reported on</dt>
+                  <dd>{dateLabel(paymentReport.reportedAtMs)}</dd>
+                </div>
+              )}
+              {paymentReport.status === 'rejected' && (
+                <div>
+                  <dt>Report status</dt>
+                  <dd>Rejected</dd>
+                </div>
+              )}
+            </dl>
           </div>
-          <div>
-            <dt>Method</dt>
-            <dd>{paymentMethodLabel(booking.paymentMethod)}</dd>
-          </div>
-          {paymentReport && (
-            <>
-              <div>
-                <dt>Reported status</dt>
-                <dd>{facilityStatus(paymentReport.status)}</dd>
-              </div>
-              <div>
-                <dt>Reported method</dt>
-                <dd>{paymentMethodLabel(paymentReport.paymentMethod)}</dd>
-              </div>
-              <div>
-                <dt>Transaction reference</dt>
-                <dd>{String(paymentReport.transactionReference || 'Not provided')}</dd>
-              </div>
-            </>
-          )}
-          {booking.paymentStatus === 'paid' && booking.facilityFinancialVersion === 1 && (
-            <>
-              <div>
-                <dt>Refunded</dt>
-                <dd>
-                  {refunded === undefined ? 'Unavailable' : `₹${(refunded / 100).toFixed(2)}`}
-                </dd>
-              </div>
-              <div>
-                <dt>Remaining refundable</dt>
-                <dd>
-                  {remaining === undefined ? 'Unavailable' : `₹${(remaining / 100).toFixed(2)}`}
-                </dd>
-              </div>
-            </>
-          )}
-          {expiry > 0 && booking.paymentStatus === 'awaiting_payment' && (
-            <div>
-              <dt>Reservation expiry</dt>
-              <dd>{facilityDate(expiry)} (local time)</dd>
-            </div>
-          )}
-        </dl>
+        )}
         {Boolean(paymentReport?.proofAssetId) && (
           <div className="facility-booking-proof">
-            <p>Reported proof</p>
+            <p>Payment proof</p>
             <StorageImage
               reference={'hominode-image:' + String(paymentReport?.proofAssetId)}
               alt="Payment proof"
             />
           </div>
         )}
+        {booking.paymentStatus === 'paid' && (
+          <div className="facility-booking-payment-group">
+            <h4>Verified payment</h4>
+            <dl className="facility-booking-payment-lines">
+              <div>
+                <dt>Method</dt>
+                <dd>{facilityPaymentMethod(booking.paymentMethod)}</dd>
+              </div>
+              {toMillis(booking.paymentVerifiedAt) > 0 && (
+                <div>
+                  <dt>Verified on</dt>
+                  <dd>{dateLabel(booking.paymentVerifiedAt)}</dd>
+                </div>
+              )}
+              {booking.facilityFinancialVersion === 1 && (
+                <>
+                  <div>
+                    <dt>Refunded</dt>
+                    <dd>
+                      {refunded === undefined ? 'Unavailable' : `₹${(refunded / 100).toFixed(2)}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Remaining refundable</dt>
+                    <dd>
+                      {remaining === undefined ? 'Unavailable' : `₹${(remaining / 100).toFixed(2)}`}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          </div>
+        )}
       </section>
 
-      {!mode && (
+      {!mode && actions.length > 0 && (
         <div className="facility-booking-actions">
-          {['awaiting_payment', 'payment_reported'].includes(String(booking.paymentStatus)) &&
-            booking.facilityFinancialVersion === 1 &&
-            booking.status === 'pending' &&
-            !expired && (
-              <button type="button" className="primary" onClick={() => open('verify')}>
-                Verify payment
-              </button>
-            )}
-          {['pending', 'confirmed', 'approved'].includes(String(booking.status)) && (
-            <button type="button" className="outline-link" onClick={() => open('cancel')}>
-              Cancel booking
+          {actions.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              className={`facility-action ${a.kind}`}
+              onClick={() => open(a.key)}
+            >
+              {a.label}
             </button>
-          )}
-          {Boolean(booking.paymentReport) && booking.paymentStatus !== 'paid' && (
-            <button type="button" className="danger" onClick={() => open('reject')}>
-              Reject report
-            </button>
-          )}
-          {Number(booking.amountMinor) > 0 &&
-            booking.paymentStatus !== 'paid' &&
-            (expired || ['cancelled', 'expired'].includes(String(booking.status))) && (
-              <button type="button" className="outline-link" onClick={() => open('late_verify')}>
-                Record late receipt
-              </button>
-            )}
-          {booking.facilityFinancialVersion === 1 &&
-            Boolean(booking.facilityTransactionId) &&
-            booking.paymentStatus === 'paid' &&
-            remaining !== undefined &&
-            remaining > 0 && (
-            <>
-              <button type="button" className="outline-link" onClick={() => open('refund')}>
-                Record refund
-              </button>
-              <button type="button" className="danger" onClick={() => open('cancel_refund')}>
-                Cancel + refund
-              </button>
-            </>
-          )}
+          ))}
         </div>
       )}
 
@@ -420,41 +452,79 @@ export function FacilityBookingActions({
             ) : (
               <>
                 <p>
-                  {mode.endsWith('refund')
+                  {isRefund
                     ? 'Record a refund already paid externally from community funds. Payments are non-refundable by default.'
                     : 'Verify the actual payment received.'}
                 </p>
-                <label>
-                  Amount (INR)
-                  <input required value={amount} onChange={(e) => setAmount(e.target.value)} />
-                </label>
-                <label>
-                  Method
-                  <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    <option value="cash">Cash</option>
-                    <option value="bank_transfer">Bank transfer</option>
-                    <option value="upi">Direct UPI</option>
-                  </select>
-                </label>
-                <label>
-                  Actual payment timestamp (ISO, with timezone)
-                  <input required value={when} onChange={(e) => setWhen(e.target.value)} />
-                </label>
-                <label>
-                  Transaction reference / cash voucher
-                  <input
-                    required={mode.endsWith('refund') || method !== 'cash'}
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                  />
-                </label>
-                {mode.endsWith('refund') && (
+                {isVerify ? (
+                  <dl className="facility-booking-confirm-summary" aria-label="Payment to verify">
+                    <div>
+                      <dt>Booking amount</dt>
+                      <dd className="amount">{amountText}</dd>
+                    </div>
+                    {reuseReport && (
+                      <>
+                        <div>
+                          <dt>Reported method</dt>
+                          <dd>{facilityPaymentMethod(reportedMethod)}</dd>
+                        </div>
+                        <div>
+                          <dt>Transaction reference</dt>
+                          <dd>{reportedReference}</dd>
+                        </div>
+                      </>
+                    )}
+                  </dl>
+                ) : (
+                  <>
+                    <label>
+                      Amount (INR)
+                      <input required value={amount} onChange={(e) => setAmount(e.target.value)} />
+                    </label>
+                    {remaining !== undefined && (
+                      <small>Remaining refundable: ₹{(remaining / 100).toFixed(2)}</small>
+                    )}
+                  </>
+                )}
+                {!reuseReport && (
+                  <>
+                    <label>
+                      Method
+                      <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                        <option value="cash">Cash</option>
+                        <option value="bank_transfer">Bank transfer</option>
+                        <option value="upi">Direct UPI</option>
+                      </select>
+                    </label>
+                    <label>
+                      Transaction reference / cash voucher
+                      <input
+                        required={isRefund || method !== 'cash'}
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+                {isRefund && (
                   <label>
                     Reason
                     <input required value={reason} onChange={(e) => setReason(e.target.value)} />
                   </label>
                 )}
-                {mode.endsWith('refund') && (
+                <label>
+                  {isRefund ? 'Actual payout date & time' : 'Actual payment received (date & time)'}
+                  <input
+                    type="datetime-local"
+                    max={localNow()}
+                    value={receivedAt}
+                    onChange={(e) => setReceivedAt(e.target.value)}
+                  />
+                </label>
+                {isVerify && (
+                  <small>Verification time is recorded automatically by the server.</small>
+                )}
+                {isRefund && (
                   <label>
                     Optional private payout proof
                     <input
@@ -473,18 +543,21 @@ export function FacilityBookingActions({
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   />
-                  {mode.endsWith('refund')
+                  {isRefund
                     ? 'I confirm this payout is complete and used community funds, not personal funds.'
                     : 'I confirm this exact payment was received and verified.'}
                 </label>
               </>
             )}
             <div className="facility-booking-form-actions">
-              <button type="submit" className="primary">
-                {busy ? 'Saving…' : 'Confirm'}
-              </button>
-              <button type="button" className="outline-link" onClick={() => setMode('')}>
+              <button type="button" className="facility-action neutral" onClick={() => setMode('')}>
                 Back
+              </button>
+              <button
+                type="submit"
+                className={`facility-action ${destructiveMode ? 'danger-filled' : 'primary'}`}
+              >
+                {busy ? 'Saving…' : 'Confirm'}
               </button>
             </div>
           </fieldset>
@@ -494,6 +567,16 @@ export function FacilityBookingActions({
         <summary>More details</summary>
         <dl className="facility-booking-more-grid">
           <div>
+            <dt>Booking ID</dt>
+            <dd>{id}</dd>
+          </div>
+          {Boolean(booking.bookingType) && (
+            <div>
+              <dt>Booking type</dt>
+              <dd>{text(booking.bookingType)}</dd>
+            </div>
+          )}
+          <div>
             <dt>Created</dt>
             <dd>{dateLabel(booking.createdAt)}</dd>
           </div>
@@ -501,14 +584,18 @@ export function FacilityBookingActions({
             <dt>Updated</dt>
             <dd>{dateLabel(booking.updatedAt)}</dd>
           </div>
-          <div>
-            <dt>Reason for cancellation</dt>
-            <dd>{String(booking.cancellationReason || 'Not provided')}</dd>
-          </div>
-          <div>
-            <dt>Booking notes</dt>
-            <dd>{String(booking.notes || 'Not provided')}</dd>
-          </div>
+          {Boolean(booking.cancellationReason) && (
+            <div>
+              <dt>Cancellation reason</dt>
+              <dd>{text(booking.cancellationReason)}</dd>
+            </div>
+          )}
+          {Boolean(booking.notes) && (
+            <div>
+              <dt>Notes</dt>
+              <dd>{text(booking.notes)}</dd>
+            </div>
+          )}
         </dl>
       </details>
       {error && <p role="alert">{error}</p>}

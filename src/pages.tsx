@@ -1,5 +1,6 @@
 import { facilityReportText } from './facilityFinance';
-import { FacilityBookingActions } from './FacilityBookingActions';
+import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
+import { facilityTimeSlot, facilityPeople, facilityBookingDate } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
@@ -200,6 +201,8 @@ const details: Record<string, string> = {
 function descriptionValue(key: string, value: unknown) {
   if (key === 'amount' || key === 'pricePerDay')
     return typeof value === 'number' ? money(value) : '—';
+  if (key === 'timeSlot' && typeof value === 'string') return facilityTimeSlot(value);
+  if (key === 'numberOfPeople' && typeof value === 'number' && value > 0) return facilityPeople(value);
   if (/At$|Date$|Arrival$|^departure$|^date$/.test(key)) return dateLabel(value);
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -1131,7 +1134,7 @@ function ScopedModule({
                         )}
                       </p>
                       <small>
-                        {module === 'visitors' ? communityDate(row.data.expectedArrival ?? row.data.expectedTime, s.community?.data.timeZone) : dateLabel(row.data.expectedArrival ?? row.data.date ?? row.data.createdAt)}
+                        {module === 'visitors' ? communityDate(row.data.expectedArrival ?? row.data.expectedTime, s.community?.data.timeZone) : module === 'bookings' && facilityBookingDate(row.data.bookingDateKey) ? [facilityBookingDate(row.data.bookingDateKey), facilityTimeSlot(row.data.timeSlot)].filter(Boolean).join(' · ') : dateLabel(row.data.expectedArrival ?? row.data.date ?? row.data.createdAt)}
                       </small>
                       <span className="card-more">
                         View details <ArrowRight size={16} />
@@ -2227,14 +2230,18 @@ function RecordDetails({
               buildingName={titleOf(d)}
             />
           )}
-          <Pill value={moduleStatus(module, d)} />
+          {!(module === 'bookings' && s.role === 'admin' && isManagedFacilityBooking(d)) && (
+            <Pill value={moduleStatus(module, d)} />
+          )}
           {module === 'billing' && isV2Bill(d) ? (
             <V2BillInformation data={d} recordId={row.id} />
           ) : (
-            <DetailFields
-              visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
-              data={module==='bookings'?Object.fromEntries(Object.entries(d).filter(([key])=>['amenityName','bookingDateKey','timeSlot','numberOfPeople','bookingType','notes','createdAt','cancellationReason'].includes(key))):module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}
-            />
+            !(module === 'bookings' && s.role === 'admin' && isManagedFacilityBooking(d)) && (
+              <DetailFields
+                visitorZone={module === 'visitors' ? s.community?.data.timeZone ?? null : undefined}
+                data={module==='bookings'?Object.fromEntries(Object.entries(d).filter(([key])=>['amenityName','bookingDateKey','timeSlot','numberOfPeople','bookingType','notes','createdAt','cancellationReason'].includes(key))):module === 'facilities' ? { ...d, status: undefined, pricePerDay: undefined } : d}
+              />
+            )
           )}
           {module === 'billing' && isV2Bill(d) && (
             <>

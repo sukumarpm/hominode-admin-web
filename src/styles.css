@@ -3710,17 +3710,20 @@ dialog::backdrop {
 
 .facility-booking-status-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 10px;
 }
 
 .facility-booking-status-grid > div,
 .facility-booking-payment-lines > div,
+.facility-booking-core > div,
 .facility-booking-more-grid > div {
   border: 1px solid #e3eaf5;
   border-radius: 12px;
   background: #fff;
   padding: 10px 12px;
+  min-height: 58px;
 }
 
 .facility-booking-status-grid small,
@@ -3749,6 +3752,7 @@ dialog::backdrop {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 10px;
 }
 
@@ -3759,6 +3763,21 @@ dialog::backdrop {
   padding: 14px;
   display: grid;
   gap: 12px;
+}
+
+.facility-booking-payment-group {
+  display: grid;
+  gap: 8px;
+}
+
+.facility-booking-payment-group h4 {
+  margin: 0;
+  font-size: 12px;
+  color: #627594;
+}
+
+.facility-booking-note {
+  font-size: 12px;
 }
 
 .facility-booking-payment-header {
@@ -3791,20 +3810,80 @@ dialog::backdrop {
   color: #627594;
 }
 
+/* Two equal columns; an odd final action spans the full row. */
 .facility-booking-actions,
 .facility-booking-form-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.facility-booking-actions > button,
-.facility-booking-form-actions > button {
-  min-width: 150px;
-  min-height: 42px;
-  border-radius: 11px;
+.facility-booking-actions > .facility-action:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.facility-action {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  padding-inline: 14px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 600;
+  white-space: normal;
+  text-align: center;
+}
+
+.facility-action.primary {
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid var(--accent);
+}
+
+.facility-action.neutral {
+  background: #fff;
+  color: var(--accent);
+  border: 1px solid #b9cbe0;
+}
+
+.facility-action.danger {
+  background: #fff;
+  color: #c62936;
+  border: 1px solid #c62936;
+}
+
+.facility-action.danger-filled {
+  background: #c62936;
+  color: #fff;
+  border: 1px solid #c62936;
+}
+
+.facility-booking-confirm-summary {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e3eaf5;
+  border-radius: 12px;
+  background: #f9fbff;
+}
+
+.facility-booking-confirm-summary dt {
+  font-size: 11px;
+  color: #69809f;
+}
+
+.facility-booking-confirm-summary dd {
+  margin: 0;
+  font-size: 13px;
+  color: #102a53;
+  overflow-wrap: anywhere;
+}
+
+.facility-booking-confirm-summary dd.amount {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .facility-booking-form {
@@ -3923,7 +4002,6 @@ dialog::backdrop {
     padding: 10px 15px 14px;
   }
 
-  .facility-booking-status-grid,
   .facility-booking-core,
   .facility-booking-payment-lines,
   .facility-booking-more-grid {
@@ -3933,12 +4011,6 @@ dialog::backdrop {
   .facility-booking-payment-header {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .facility-booking-actions > button,
-  .facility-booking-form-actions > button {
-    min-width: 0;
-    flex: 1 1 100%;
   }
 }
 

@@ -11,8 +11,60 @@ export const facilityStatus = (v: unknown) =>
     paid: 'Payment verified',
     not_required: 'Not required',
     requested: 'Requested',
+    reported: 'Reported — awaiting verification',
+    rejected: 'Rejected',
   })[String(v)] || String(v ?? 'Not recorded').replaceAll('_', ' ');
-export const facilityDate = (v: number) =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(v),
-  );
+const pad = (n: number) => String(n).padStart(2, '0');
+/** DD/MM/YYYY h:mm AM, in the viewer's local time. */
+export const facilityDate = (v: number) => {
+  const d = new Date(v);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+};
+/** Formats a canonical YYYY-MM-DD booking day without any timezone conversion. */
+export const facilityBookingDate = (key: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key ?? '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+/** Fallback for legacy records that only store an instant: read the day in the community timezone. */
+export const facilityBookingDateFromMs = (ms: number, timeZone?: string) => {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(new Date(ms))
+        .map((p) => [p.type, p.value]),
+    );
+    return `${parts.day}/${parts.month}/${parts.year}`;
+  } catch {
+    return '';
+  }
+};
+const clock = (text: string) => {
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(text.trim());
+  if (!m) return null;
+  const hour = Number(m[1]),
+    minute = Number(m[2] ?? '0'),
+    period = m[3]?.toUpperCase();
+  if (minute > 59 || (period && (hour < 1 || hour > 12)) || (!period && hour > 23)) return null;
+  const h12 = period ? hour : hour % 12 || 12;
+  return `${h12}:${pad(minute)} ${period ?? (hour >= 12 ? 'PM' : 'AM')}`;
+};
+/** "6:00 AM – 7:00 AM". Unrecognised slot labels are returned unchanged. */
+export const facilityTimeSlot = (slot: unknown) => {
+  const raw = String(slot ?? '').trim();
+  const parts = raw.split(/\s*[-–—]\s*/);
+  if (parts.length !== 2) return raw;
+  const hasPeriod = parts.map((p) => /[AP]M$/i.test(p.trim()));
+  if (hasPeriod[0] !== hasPeriod[1]) return raw;
+  const start = clock(parts[0]),
+    end = clock(parts[1]);
+  return start && end ? `${start} – ${end}` : raw;
+};
+export const facilityPaymentMethod = (v: unknown) => {
+  const method = String(v ?? '').trim().toLowerCase();
+  if (!method) return 'Not recorded';
+  if (method === 'upi') return 'UPI';
+  if (method === 'bank_transfer') return 'Bank transfer';
+  if (method === 'cash') return 'Cash';
+  return method.charAt(0).toUpperCase() + method.slice(1).replaceAll('_', ' ');
+};
+export const facilityPeople = (n: number) => (n === 1 ? '1 person' : `${n} people`);

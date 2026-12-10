@@ -1,3 +1,4 @@
+import { facilityReservationExpired } from './facilityPresentation';
 import {
   facilityStatus,
   facilityDate,
@@ -147,10 +148,7 @@ export function FacilityBookingActions({
         ? booking.bookingStartAt
         : booking.reservationExpiresAt) as { toMillis?: () => number }
     )?.toMillis?.() || 0;
-  const expired =
-    ['awaiting_payment', 'payment_reported'].includes(String(booking.paymentStatus)) &&
-    booking.facilityFinancialVersion === 1 &&
-    Date.now() >= expiry;
+  const expired = facilityReservationExpired(booking);
   const remaining = refunded === undefined ? undefined : Number(booking.amountMinor) - refunded;
   const paymentReport =
     booking.paymentReport && typeof booking.paymentReport === 'object'
@@ -256,7 +254,7 @@ export function FacilityBookingActions({
     'Not recorded';
   const people = Number(booking.numberOfPeople);
   const bookingStatus = facilityStatus(expired ? 'expired' : booking.status);
-  const paymentStatus = facilityStatus(expired ? 'expired' : String(booking.paymentStatus));
+  const paymentStatus = facilityStatus(booking.paymentStatus === 'paid' ? 'paid' : expired ? 'expired' : String(booking.paymentStatus));
   const cancellationStatus = facilityStatus(booking.cancellationStatus || 'Not requested');
   const amountText = `₹${(Number(booking.amountMinor) / 100).toFixed(2)}`;
   const canRefund =
@@ -273,7 +271,7 @@ export function FacilityBookingActions({
     !expired
   )
     actions.push({ key: 'verify', label: 'Verify payment', kind: 'primary' });
-  if (['pending', 'confirmed', 'approved'].includes(String(booking.status)))
+  if ((!expired || booking.cancellationStatus === 'requested') && ['pending', 'confirmed', 'approved'].includes(String(booking.status)))
     actions.push({ key: 'cancel', label: 'Cancel booking', kind: 'danger' });
   if (
     Number(booking.amountMinor) > 0 &&

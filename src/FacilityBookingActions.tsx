@@ -254,7 +254,7 @@ export function FacilityBookingActions({
     'Not recorded';
   const people = Number(booking.numberOfPeople);
   const bookingStatus = facilityStatus(expired ? 'expired' : booking.status);
-  const paymentStatus = facilityStatus(booking.paymentStatus === 'paid' ? 'paid' : expired ? 'expired' : String(booking.paymentStatus));
+  const paymentStatus = facilityStatus(booking.paymentStatus === 'paid' ? 'paid' : booking.paymentStatus === 'report_rejected' || paymentReport?.status === 'rejected' ? 'report_rejected' : paymentReport?.status === 'reported' ? 'payment_reported' : expired && booking.paymentStatus === 'awaiting_payment' ? 'Not reported' : booking.paymentStatus);
   const cancellationStatus = facilityStatus(booking.cancellationStatus || 'Not requested');
   const amountText = `₹${(Number(booking.amountMinor) / 100).toFixed(2)}`;
   const canRefund =
@@ -291,7 +291,6 @@ export function FacilityBookingActions({
     <section className="facility-booking-admin-card" aria-label="Facility payment">
       <header className="facility-booking-admin-header">
         <div>
-          <h3>{text(booking.amenityName ?? booking.facilityName, 'Facility booking')}</h3>
           <p>Booking ID: {id.slice(0, 8).toUpperCase()}</p>
         </div>
         <Pill value={bookingStatus} />

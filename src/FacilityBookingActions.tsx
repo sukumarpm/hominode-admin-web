@@ -144,9 +144,7 @@ export function FacilityBookingActions({
   if (!isManagedFacilityBooking(booking)) return null;
   const expiry =
     (
-      (booking.paymentStatus === 'payment_reported'
-        ? booking.bookingStartAt
-        : booking.reservationExpiresAt) as { toMillis?: () => number }
+      booking.reservationExpiresAt as { toMillis?: () => number }
     )?.toMillis?.() || 0;
   const expired = facilityReservationExpired(booking);
   const remaining = refunded === undefined ? undefined : Number(booking.amountMinor) - refunded;
@@ -207,7 +205,7 @@ export function FacilityBookingActions({
             paymentReference: reference.trim() || null,
             receivedAtMs: at,
             paymentReceived: true,
-            ...(mode === 'late_verify' ? { recordLateReceipt: true } : {}),
+
             idempotencyKey: attempt.current,
           });
         } else {
@@ -273,13 +271,8 @@ export function FacilityBookingActions({
     actions.push({ key: 'verify', label: 'Verify payment', kind: 'primary' });
   if ((!expired || booking.cancellationStatus === 'requested') && ['pending', 'confirmed', 'approved'].includes(String(booking.status)))
     actions.push({ key: 'cancel', label: 'Cancel booking', kind: 'danger' });
-  if (
-    Number(booking.amountMinor) > 0 &&
-    booking.paymentStatus !== 'paid' &&
-    (expired || ['cancelled', 'expired'].includes(String(booking.status)))
-  )
-    actions.push({ key: 'late_verify', label: 'Record late receipt', kind: 'neutral' });
-  if (Boolean(booking.paymentReport) && booking.paymentStatus !== 'paid')
+
+  if (!expired && booking.status === 'pending' && Boolean(booking.paymentReport) && booking.paymentStatus !== 'paid')
     actions.push({ key: 'reject', label: 'Reject report', kind: 'danger' });
   if (canRefund) {
     actions.push({ key: 'refund', label: 'Record refund', kind: 'neutral' });
@@ -340,7 +333,7 @@ export function FacilityBookingActions({
           <small>Booking amount</small>
           <strong>{amountText}</strong>
         </div>
-        {expiry > 0 && booking.paymentStatus === 'awaiting_payment' && (
+        {expiry > 0 && ['awaiting_payment', 'payment_reported', 'expired'].includes(String(booking.paymentStatus)) && (
           <p className="facility-booking-note">
             Reservation expiry: {facilityDate(expiry)} (your local time)
           </p>

@@ -1,6 +1,6 @@
 import { facilityReportText } from './facilityFinance';
 import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
-import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate } from './facilityPresentation';
+import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate, facilityStatus } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
@@ -560,10 +560,31 @@ function facilityScheduleSummary(data: Data) {
 function facilityFeeSummary(data: Data) {
   if (data.isFree === true) return 'Free';
   const custom = str(data.feeSummary) || str(data.pricingSummary);
-  if (custom) return custom;
-  if (typeof data.pricePerDay === 'number') return money(data.pricePerDay) + ' / day';
+  if (custom) return custom.replace(/\s*\/\s*day\b/gi, '');
+  if (typeof data.pricePerDay === 'number') return money(data.pricePerDay);
   if (typeof data.pricePerHour === 'number') return money(data.pricePerHour) + ' / hour';
   return 'Paid — fee details not set';
+}
+const bookingQueues = ['Awaiting verification', 'Awaiting payment', 'Cancellation requested', 'Late payment reconciliation', 'Confirmed', 'Cancelled', 'Rejected', 'Expired', 'Completed'];
+function bookingQueueMatches(d: Data, queue: string) {
+  const state = moduleStatus('bookings', d).toLowerCase();
+  const expired = facilityReservationExpired(d);
+  const report = d.paymentReport as Data | undefined;
+  const reported = d.paymentStatus !== 'paid' && d.paymentStatus !== 'report_rejected' && report?.status !== 'rejected' && (d.paymentStatus === 'payment_reported' || report?.status === 'reported');
+  const closed = expired || ['cancelled', 'canceled', 'expired', 'completed'].includes(String(d.status));
+  switch (queue) {
+    case 'Awaiting verification': return !closed && reported && d.cancellationStatus !== 'requested';
+    case 'Awaiting payment': return !closed && d.paymentStatus === 'awaiting_payment' && !reported && d.cancellationStatus !== 'requested';
+    case 'Late payment reconciliation': return closed && reported;
+    case 'Cancellation requested': return d.cancellationStatus === 'requested';
+    case 'Rejected': return d.paymentStatus === 'report_rejected' || report?.status === 'rejected';
+    case 'Confirmed': return ['confirmed', 'approved'].includes(state);
+    default: return state === queue.toLowerCase();
+  }
+}
+function bookingPaymentLabel(d: Data) {
+  const report = d.paymentReport as Data | undefined;
+  return facilityStatus(d.paymentStatus === 'paid' ? 'paid' : d.paymentStatus === 'report_rejected' || report?.status === 'rejected' ? 'report_rejected' : report?.status === 'reported' ? 'payment_reported' : d.paymentStatus);
 }
 export function ModulePage({ module, routeName }: { module: Module; routeName?: string }) {
   const { session } = useAuth();
@@ -590,6 +611,8 @@ function ScopedModule({
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
     [categoryFilter, setCategoryFilter] = useState('all'),
+    [bookingFacility, setBookingFacility] = useState('all'),
+    [bookingDay, setBookingDay] = useState(''),
     [sortBy, setSortBy] = useState('name'),
     [page, setPage] = useState(0);
   const [createRecurringOpen, setCreateRecurringOpen] = useState(false);
@@ -639,10 +662,13 @@ function ScopedModule({
         ),
       ]
       : [];
+  const adminBookings = module === 'bookings' && s.role === 'admin';
+  const bookingFacilities = [...new Set(displayResource.rows.map(r => str(r.data.amenityName)).filter(Boolean))].sort();
   const rows = displayResource.rows
     .filter(
       (r) =>
-        (filter === 'all' || moduleStatus(module, r.data) === filter) &&
+        (filter === 'all' || (adminBookings ? bookingQueueMatches(r.data, filter) : moduleStatus(module, r.data) === filter)) &&
+        (!adminBookings || ((bookingFacility === 'all' || r.data.amenityName === bookingFacility) && (!bookingDay || r.data.bookingDateKey === bookingDay))) &&
         (module !== 'visitors' || visitorQueue(r.data) === visitorTab) &&
         (module !== 'facilities' ||
           categoryFilter === 'all' ||
@@ -674,7 +700,7 @@ function ScopedModule({
       );
   const create = params.get('create') === '1' && canCreate(s, module);
   const statuses =
-    module === 'facilities'
+    adminBookings ? bookingQueues : module === 'facilities'
       ? ['Active', 'Maintenance', 'Inactive']
       : [...new Set([...displayResource.rows.map((r) => moduleStatus(module, r.data)).filter(Boolean), ...(module === 'bookings' ? ['Expired'] : [])])];
   const pageCount = Math.max(1, Math.ceil(rows.length / 12));
@@ -821,7 +847,7 @@ function ScopedModule({
                 : displayResource.error
                   ? '—'
                   : displayResource.rows.filter((r) =>
-                    module === 'visitors' ? visitorQueue(r.data) === 'pending' : ['pending', 'expected', 'open'].includes(module === 'bookings' ? moduleStatus(module, r.data).toLowerCase() : status(r.data)),
+                    adminBookings ? ['Awaiting verification', 'Cancellation requested', 'Late payment reconciliation'].some(q => bookingQueueMatches(r.data, q)) : module === 'visitors' ? visitorQueue(r.data) === 'pending' : ['pending', 'expected', 'open'].includes(module === 'bookings' ? moduleStatus(module, r.data).toLowerCase() : status(r.data)),
                   ).length}
             </strong>{' '}
             {module === 'visitors' ? 'Pending Admin approval' : 'Awaiting action'}
@@ -839,6 +865,14 @@ function ScopedModule({
         />
       )}
       <Card className={module === 'visitors' ? 'visitor-records' : ''}>
+        {adminBookings && <div className="filters">
+          {['Awaiting verification', 'Cancellation requested', 'Late payment reconciliation'].map(q => (
+            <button key={q} className={filter === q ? 'primary' : ''} aria-pressed={filter === q}
+              onClick={() => { setFilter(filter === q ? 'all' : q); setPage(0); }}>
+              {q} ({displayResource.rows.filter(r => bookingQueueMatches(r.data, q)).length})
+            </button>
+          ))}
+        </div>}
         <div className="filters">
           <label className="search-field">
             <Search size={18} />
@@ -889,6 +923,10 @@ function ScopedModule({
               ))}
             </select>
           </label>
+          {adminBookings && <>
+            <label><span className="sr-only">Facility</span><select aria-label="Facility" value={bookingFacility} onChange={e => {setBookingFacility(e.target.value); setPage(0);}}><option value="all">All facilities</option>{bookingFacilities.map(v => <option key={v}>{v}</option>)}</select></label>
+            <label><span className="sr-only">Booking date</span><input aria-label="Booking date" type="date" value={bookingDay} onChange={e => {setBookingDay(e.target.value); setPage(0);}} /></label>
+          </>}
           {module === 'facilities' && (
             <label className="facility-sort-select">
               <span className="sr-only">Sort facilities</span>
@@ -984,8 +1022,8 @@ function ScopedModule({
                               <span>
                                 <small>Capacity</small>
                                 <strong>
-                                  {row.data.capacity != null
-                                    ? String(row.data.capacity) + ' people'
+                                  {(row.data.maxCapacity ?? row.data.capacity) != null
+                                    ? String(row.data.maxCapacity ?? row.data.capacity) + ' people'
                                     : 'Not specified'}
                                 </strong>
                               </span>
@@ -1169,12 +1207,13 @@ function ScopedModule({
                             : 'Name / Reference'}
                     </th>
                     <th scope="col">
-                      {['billing', 'payments'].includes(module) ? 'Amount' : 'Details'}
+                      {adminBookings ? 'Resident / Unit' : ['billing', 'payments'].includes(module) ? 'Amount' : 'Details'}
                     </th>
                     {module === 'payments' && <th scope="col">Method</th>}
                     {module === 'billing' && <th scope="col">Payment</th>}
                     <th scope="col">{module === 'visitors' ? 'Physical visit' : 'Status'}</th>
-                    <th scope="col">{module === 'payments' ? 'Date' : 'Last updated'}</th>
+                    {adminBookings && <th scope="col">Payment status / Amount</th>}
+                    <th scope="col">{adminBookings ? 'Booking date / Slot' : module === 'payments' ? 'Date' : 'Last updated'}</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -1199,7 +1238,7 @@ function ScopedModule({
                           {module === 'payments'
                             ? first(row.data, ['flatLabel', 'unitLabel', 'flatId']) ||
                               (str(row.data.billId) ? 'View payment for bill details' : 'View payment details')
-                            : first(row.data, ['phoneNumber', 'email', 'flatLabel'], row.id)}
+                            : adminBookings ? '' : first(row.data, ['phoneNumber', 'email', 'flatLabel'], row.id)}
                         </small>
                         {module === 'visitors' && <small>Authorization: {authorizationLabel(row.data)}</small>}
                       </th>
@@ -1214,6 +1253,8 @@ function ScopedModule({
                           <V2BillTableAmount data={row.data} />
                         ) : module === 'visitors' ? (
                           <><span>Host: {String(row.data.hostName ?? row.data.residentName ?? 'Resident')} · {String(row.data.flatLabel ?? row.data.flatId ?? '')}</span><small>Expected: {communityDate(row.data.expectedArrival ?? row.data.expectedTime, s.community?.data.timeZone)}</small></>
+                        ) : adminBookings ? (
+                          <><strong>{first(row.data, ['residentName', 'userName', 'name'], 'Resident')}</strong><small>{[str(row.data.buildingName), first(row.data, ['flatLabel', 'unitLabel', 'flatNumber'], '')].filter(Boolean).join(' · ') || '—'}</small></>
                         ) : ['billing', 'payments'].includes(module) ? (
                           money(amount(row.data))
                         ) : (
@@ -1248,8 +1289,9 @@ function ScopedModule({
                       <td>
                         <Pill value={moduleStatus(module, row.data)} />
                       </td>
+                      {adminBookings && <td><strong>{bookingPaymentLabel(row.data)}</strong><small>{money(Number(row.data.amountMinor ?? Number(row.data.price || 0) * 100) / 100)}</small></td>}
                       <td>
-                        {module === 'payments'
+                        {adminBookings ? <><strong>{facilityBookingDate(row.data.bookingDateKey) || '—'}</strong><small>{facilityTimeSlot(row.data.timeSlot)}</small></> : module === 'payments'
                           ? dateLabel(
                             row.data.recordedAt ??
                             row.data.paidAt ??

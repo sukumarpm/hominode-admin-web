@@ -909,6 +909,7 @@ function ScopedModule({
             <span className="sr-only">Filter by status</span>
             <select
               aria-label="Filter by status"
+              style={adminBookings ? { width: 220, maxWidth: '100%' } : undefined}
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);

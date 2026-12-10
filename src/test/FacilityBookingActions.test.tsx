@@ -266,3 +266,13 @@ it('cancellation with a completed external refund uses one atomic callable', asy
   );
   expect(m.call).not.toHaveBeenCalledWith('recordFacilityRefund', expect.anything());
 });
+
+it('expired reservation requires late receipt reconciliation instead of normal verification', async () => {
+  const expired = { ...base, reservationExpiresAt: { toMillis: () => Date.now() - 1000 } };
+  m.get.mockResolvedValue({ exists: () => true, data: () => expired });
+  render(<FacilityBookingActions session={makeSession('admin')} id="b" data={expired} />);
+  expect(await screen.findByRole('button', { name: 'Record late receipt' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Verify payment' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
+  expect(m.call).not.toHaveBeenCalled();
+});

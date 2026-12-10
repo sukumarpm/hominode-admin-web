@@ -1,6 +1,6 @@
 import { facilityReportText } from './facilityFinance';
 import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
-import { facilityTimeSlot, facilityPeople, facilityBookingDate } from './facilityPresentation';
+import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
@@ -362,6 +362,7 @@ function canCreate(s: Session, m: Module) {
   );
 }
 function moduleStatus(module: Module, data: Data) {
+  if (module === 'bookings' && facilityReservationExpired(data)) return 'Expired';
   if(module==='bookings' && data.cancellationStatus==='requested')return 'Cancellation requested';
   if (module === 'visitors') {
     return visitorPhysicalLabel(data);
@@ -594,6 +595,12 @@ function ScopedModule({
   const [createRecurringOpen, setCreateRecurringOpen] = useState(false);
   const [createAdditionalOpen, setCreateAdditionalOpen] = useState(false);
   const [visitorTab, setVisitorTab] = useState<VisitorQueue>('expected');
+  const [, refreshBookingClock] = useState(0);
+  useEffect(() => {
+    if (module !== 'bookings') return;
+    const timer = setInterval(() => refreshBookingClock(n => n + 1), 15000);
+    return () => clearInterval(timer);
+  }, [module]);
   const [params, setParams] = useSearchParams();
   const { entitlement } = useSubscription();
 
@@ -669,7 +676,7 @@ function ScopedModule({
   const statuses =
     module === 'facilities'
       ? ['Active', 'Maintenance', 'Inactive']
-      : [...new Set(displayResource.rows.map((r) => moduleStatus(module, r.data)).filter(Boolean))];
+      : [...new Set([...displayResource.rows.map((r) => moduleStatus(module, r.data)).filter(Boolean), ...(module === 'bookings' ? ['Expired'] : [])])];
   const pageCount = Math.max(1, Math.ceil(rows.length / 12));
   const currentPage = Math.min(page, pageCount - 1);
   function close() {
@@ -814,7 +821,7 @@ function ScopedModule({
                 : displayResource.error
                   ? '—'
                   : displayResource.rows.filter((r) =>
-                    module === 'visitors' ? visitorQueue(r.data) === 'pending' : ['pending', 'expected', 'open'].includes(status(r.data)),
+                    module === 'visitors' ? visitorQueue(r.data) === 'pending' : ['pending', 'expected', 'open'].includes(module === 'bookings' ? moduleStatus(module, r.data).toLowerCase() : status(r.data)),
                   ).length}
             </strong>{' '}
             {module === 'visitors' ? 'Pending Admin approval' : 'Awaiting action'}

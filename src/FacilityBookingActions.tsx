@@ -279,7 +279,7 @@ export function FacilityBookingActions({
     (expired || ['cancelled', 'expired'].includes(String(booking.status)))
   )
     actions.push({ key: 'late_verify', label: 'Record late receipt', kind: 'neutral' });
-  if (Boolean(booking.paymentReport) && booking.paymentStatus !== 'paid')
+  if (paymentReport && paymentReport.status !== 'rejected' && booking.paymentStatus !== 'paid' && booking.paymentStatus !== 'report_rejected')
     actions.push({ key: 'reject', label: 'Reject report', kind: 'danger' });
   if (canRefund) {
     actions.push({ key: 'refund', label: 'Record refund', kind: 'neutral' });
@@ -367,6 +367,9 @@ export function FacilityBookingActions({
                   <dt>Report status</dt>
                   <dd>Rejected</dd>
                 </div>
+              )}
+              {paymentReport.status === 'rejected' && Boolean(paymentReport.rejectionReason) && (
+                <div><dt>Rejection reason</dt><dd>{text(paymentReport.rejectionReason)}</dd></div>
               )}
             </dl>
           </div>

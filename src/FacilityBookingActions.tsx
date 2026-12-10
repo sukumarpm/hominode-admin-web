@@ -1,4 +1,4 @@
-import { facilityReservationExpired } from './facilityPresentation';
+import { facilityPaymentStatus, facilityReservationExpired } from './facilityPresentation';
 import {
   facilityStatus,
   facilityDate,
@@ -254,7 +254,7 @@ export function FacilityBookingActions({
     'Not recorded';
   const people = Number(booking.numberOfPeople);
   const bookingStatus = facilityStatus(expired ? 'expired' : booking.status);
-  const paymentStatus = facilityStatus(booking.paymentStatus === 'paid' ? 'paid' : expired ? 'expired' : String(booking.paymentStatus));
+  const paymentStatus = facilityStatus(facilityPaymentStatus(booking, expired));
   const cancellationStatus = facilityStatus(booking.cancellationStatus || 'Not requested');
   const amountText = `₹${(Number(booking.amountMinor) / 100).toFixed(2)}`;
   const canRefund =

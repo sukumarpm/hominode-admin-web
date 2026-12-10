@@ -1,3 +1,4 @@
+import { facilityPaymentStatus } from '../facilityPresentation';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { FacilityBookingActions } from '../FacilityBookingActions';
@@ -275,4 +276,12 @@ it('expired reservation requires late receipt reconciliation instead of normal v
   expect(screen.queryByRole('button', { name: 'Verify payment' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
   expect(m.call).not.toHaveBeenCalled();
+});
+
+it('expired reservation retains late payment evidence status', () => {
+  const late = { ...base, status: 'expired', paymentReport: { status: 'reported' } };
+  expect(facilityPaymentStatus(late, true)).toBe('payment_reported');
+  expect(facilityPaymentStatus({ ...late, paymentStatus: 'paid' }, true)).toBe('paid');
+  expect(facilityPaymentStatus({ ...late, paymentStatus: 'report_rejected' }, true)).toBe('report_rejected');
+  expect(facilityPaymentStatus({ ...late, paymentReport: undefined }, true)).toBe('payment_not_reported');
 });

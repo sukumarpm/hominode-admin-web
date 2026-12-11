@@ -1,5 +1,5 @@
 import { facilityReportText } from './facilityFinance';
-import { FacilityReconciliation } from './FacilityReconciliation';
+import { FacilityReconciliation, eligibleExpiredBooking } from './FacilityReconciliation';
 import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
 import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate, facilityStatus } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
@@ -2271,6 +2271,7 @@ function RecordDetails({
       ) : (
         <>
           {module === 'bookings' && s.role === 'admin' && <FacilityBookingActions session={s} id={row.id} data={d} />}
+          {module === 'bookings' && s.role === 'admin' && eligibleExpiredBooking(d) && <div className="financial-report-card"><p>Already received money against this expired reservation? Use separate payment and refund management. The booking will remain expired.</p><Link className="outline-link" to={'/reports?reconcileBooking='+encodeURIComponent(row.id)}>Open payment &amp; refund management</Link></div>}
           {module === 'facilities' && <FacilityGallery data={d} title={titleOf(d)} />}
           {module === 'residents' && <ProfilePhoto data={d} name={titleOf(d)} large />}
           {module === 'buildings' && (
@@ -2655,6 +2656,11 @@ export function ReportsPage() {
   return s ? <ReportData s={s} /> : null;
 }
 function ReportData({ s }: { s: Session }) {
+  const [reportParams] = useSearchParams();
+  const linkedBookingId = reportParams.get('reconcileBooking') || '';
+  useEffect(() => {
+    if (linkedBookingId) document.getElementById('facility-reconciliation')?.scrollIntoView({block:'start'});
+  }, [linkedBookingId]);
   const [reconciliationRevision, setReconciliationRevision] = useState(0);
   const bills = useRows(s, 'billing'),
     residents = useRows(s, 'residents'),
@@ -2967,7 +2973,7 @@ function ReportData({ s }: { s: Session }) {
         <span>Jump to section</span>
         {[
           ['financial-overview', 'Financial overview'],
-          ['facility-reconciliation', 'Facility reconciliation'],
+          ['facility-reconciliation', 'Expired booking payments'],
           ['resident-statements', 'Resident financial report'],
           ['community-overview', 'Community overview'],
         ].map(([id, label]) => <a key={id} href={'#' + id} onClick={event => {
@@ -3022,7 +3028,7 @@ function ReportData({ s }: { s: Session }) {
           <FinancialReportDashboard report={visibleFinancialState.report} />
         )}
       </section>
-      <FacilityReconciliation key={s.community?.id} session={s} onChanged={() => setReconciliationRevision(n => n + 1)} />
+      <FacilityReconciliation key={s.community?.id} session={s} bookings={bookings.rows} bookingsLoading={bookings.loading} bookingsError={!!bookings.error} initialBookingId={linkedBookingId} onChanged={() => setReconciliationRevision(n => n + 1)} />
       <section id="resident-statements" className="financial-report reports-section" aria-labelledby="resident-report-title">
         <header className="financial-report-header">
           <div><p className="eyebrow">Resident statements</p><h2 id="resident-report-title">Resident financial report</h2><p>Choose a report type and reporting date range.</p></div>

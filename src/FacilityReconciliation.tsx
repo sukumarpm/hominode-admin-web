@@ -35,13 +35,13 @@ export function FacilityReconciliation({session,onChanged}:{session:Session;onCh
       reset();await load();onChanged();
     }catch(e){setError(e instanceof Error?e.message:String(e));}finally{lock.current=false;setBusy(false);}
   }
-  return <section className="financial-report">
-    <h2>Expired facility payment reconciliation</h2>
-    <p>Record only money actually received or refunded. This does not restore a reservation or create facility revenue.</p>
-    <button type="button" disabled={busy} onClick={()=>void load().catch(e=>setError(String(e)))}>Refresh reconciliation</button>
+  return <section id="facility-reconciliation" className="financial-report reports-section reconciliation-section" aria-labelledby="reconciliation-title">
+    <header className="financial-report-header"><div><p className="eyebrow">Refundable liabilities</p><h2 id="reconciliation-title">Expired facility payment reconciliation</h2>
+    <p>Record only money actually received or refunded. This does not restore a reservation or create facility revenue.</p></div>
+    <button className="outline-link" type="button" disabled={busy} onClick={()=>void load().catch(e=>setError(String(e)))}>Refresh reconciliation</button></header>
     {error&&<p role="alert">{error}</p>}
     <form onSubmit={e=>{e.preventDefault();void save();}}>
-      <fieldset disabled={busy}>
+      <fieldset className="reconciliation-fields" disabled={busy}>
         <legend>{refund?'Confirm full refund':'Record unreported receipt'}</legend>
         {refund?<p>Refund ₹{(refund.amountMinor/100).toFixed(2)} · Booking {refund.bookingId}</p>:<>
           <label>Full booking ID<input required value={bookingId} onChange={e=>setBookingId(e.target.value)}/></label>
@@ -51,17 +51,17 @@ export function FacilityReconciliation({session,onChanged}:{session:Session;onCh
         <label>Actual transaction reference / cash voucher<input required maxLength={200} value={reference} onChange={e=>setReference(e.target.value)}/></label>
         <label>Actual date and time (local)<input required type="datetime-local" value={at} onChange={e=>setAt(e.target.value)}/></label>
         <label>Reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-        <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm the money was actually {refund?'refunded':'received'}.</label>
-        <button type="submit" disabled={!confirmed}>{busy?'Saving…':refund?'Confirm refund':'Record receipt'}</button>
-        {refund&&<button type="button" onClick={reset}>Cancel</button>}
+        <label className="reconciliation-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm the money was actually {refund?'refunded':'received'}.</label>
+        <div className="reconciliation-actions"><button className="primary" type="submit" disabled={!confirmed}>{busy?'Saving…':refund?'Confirm refund':'Record receipt'}</button>
+        {refund&&<button className="outline-link" type="button" onClick={reset}>Cancel</button>}</div>
       </fieldset>
     </form>
-    <h3>Reconciliation history</h3>
+    <div className="reconciliation-history"><h3>Reconciliation history</h3>
     {rows.length===0&&<p>No reconciliation records.</p>}
-    {rows.map(r=><article key={r.id}>
+    {rows.map(r=><article className="financial-report-card" key={r.id}>
       <p>Booking {r.bookingId} · Resident {r.residentId} · ₹{(r.amountMinor/100).toFixed(2)} · {r.refund?'Refunded':'Refund due'}</p>
       <p>Receipt: {r.paymentReference} · {new Date(r.receivedAtMs).toLocaleString()}</p>
-      {r.refund?<p>Refund: {r.refund.payoutReference} · {new Date(r.refund.payoutAtMs).toLocaleString()}</p>:<button type="button" disabled={busy} onClick={()=>{reset();setRefund(r);}}>Record full refund</button>}
-    </article>)}
+      {r.refund?<p>Refund: {r.refund.payoutReference} · {new Date(r.refund.payoutAtMs).toLocaleString()}</p>:<button className="outline-link" type="button" disabled={busy} onClick={()=>{reset();setRefund(r);document.getElementById('facility-reconciliation')?.scrollIntoView({block:'start'});}}>Record full refund</button>}
+    </article>)}</div>
   </section>;
 }

@@ -1,4 +1,5 @@
 import { facilityReportText } from './facilityFinance';
+import { FacilityReconciliation } from './FacilityReconciliation';
 import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
 import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate, facilityStatus } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
@@ -2654,6 +2655,7 @@ export function ReportsPage() {
   return s ? <ReportData s={s} /> : null;
 }
 function ReportData({ s }: { s: Session }) {
+  const [reconciliationRevision, setReconciliationRevision] = useState(0);
   const bills = useRows(s, 'billing'),
     residents = useRows(s, 'residents'),
     visitors = useRows(s, 'visitors'),
@@ -2887,7 +2889,7 @@ function ReportData({ s }: { s: Session }) {
     return () => {
       if (requestId.current === id) requestId.current += 1;
     };
-  }, [s, communityId, billingPeriod, requestKey]);
+  }, [s, communityId, billingPeriod, requestKey, reconciliationRevision]);
 
   const visibleFinancialState =
     financialState.key === requestKey
@@ -2911,6 +2913,10 @@ function ReportData({ s }: { s: Session }) {
       ['gross collections minor', report.collectionActivity.totalReceivedMinor],
       ['facility refunds minor', report.facilityRefundActivity?.facilityRefundsMinor ?? 'Unavailable'],
       ['net collections minor', report.facilityRefundActivity?.netCollectionsMinor ?? 'Unavailable'],
+      ['unreported facility receipts minor', report.unreportedFacilityActivity?.receivedMinor ?? 'Unavailable'],
+      ['unreported facility refunds minor', report.unreportedFacilityActivity?.refundedMinor ?? 'Unavailable'],
+      ['unreported facility net cash movement minor', report.unreportedFacilityActivity?.netMovementMinor ?? 'Unavailable'],
+      ['outstanding refundable facility liabilities minor', report.unreportedFacilityActivity?.outstandingRefundableMinor ?? 'Unavailable'],
       ['transaction count', report.collectionActivity.transactionCount],
       ['upi count', report.collectionActivity.methods.upi.count],
       ['upi amount minor', report.collectionActivity.methods.upi.totalMinor],
@@ -3004,6 +3010,7 @@ function ReportData({ s }: { s: Session }) {
           <FinancialReportDashboard report={visibleFinancialState.report} />
         )}
       </section>
+      <FacilityReconciliation key={s.community?.id} session={s} onChanged={() => setReconciliationRevision(n => n + 1)} />
       <section className="financial-report" aria-labelledby="resident-report-title">
         <header className="financial-report-header">
           <div><p className="eyebrow">Resident statements</p><h2 id="resident-report-title">Resident financial report</h2><p>Choose a report type and reporting date range.</p></div>
@@ -3192,6 +3199,10 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
 
   return (
     <div className="financial-report-content">
+      <section aria-label="Expired facility payment reconciliation totals">
+        <h3>Refundable facility receipts — separate from billing income</h3>
+        {report.unreportedFacilityActivity ? <p>Received: {formatInrMinorUnits(report.unreportedFacilityActivity.receivedMinor)} · Refunded: {formatInrMinorUnits(report.unreportedFacilityActivity.refundedMinor)} · Net cash movement: {formatInrMinorUnits(report.unreportedFacilityActivity.netMovementMinor)} · Refundable liability at period end: {formatInrMinorUnits(report.unreportedFacilityActivity.outstandingRefundableMinor)}</p> : <p>Reconciliation totals unavailable.</p>}
+      </section>
       <div className="financial-report-kpis" aria-label="Financial highlights">
         <article className="financial-report-kpi">
           <span>Total billed</span>

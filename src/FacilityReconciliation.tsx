@@ -12,6 +12,7 @@ const bookingName = (d: Data) => String(d.amenityName || 'Facility');
 const residentName = (d: Data) => String(d.residentName || d.userName || d.name || 'Resident');
 const unitName = (d: Data) => [d.buildingName, d.flatLabel || d.unitLabel || d.flatNumber || d.flatId].filter(Boolean).join(' · ');
 const money = (n: number) => '₹' + (n / 100).toFixed(2);
+const normalizeSearch = (v: unknown) => String(v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
@@ -27,7 +28,11 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   const communityId=session.community?.id;
   const eligible=bookings.filter(b=>eligibleExpiredBooking(b.data));
   const selected=eligible.find(b=>b.id===bookingId);
-  const matching=eligible.filter(b=>[b.id,bookingName(b.data),residentName(b.data),unitName(b.data)].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  const tokens=normalizeSearch(search).split(' ').filter(Boolean);
+  const matching=eligible.filter(b=>{
+    const haystack=normalizeSearch([b.id,b.id.slice(0,8),bookingName(b.data),residentName(b.data),unitName(b.data),b.data.buildingName,b.data.flatLabel,b.data.unitLabel,b.data.flatNumber,b.data.flatId,b.data.unitNumber,b.data.bookingDateKey].join(' '));
+    return tokens.every(token=>haystack.includes(token));
+  });
   const visibleRows=rows.filter(r=>historyFilter==='all'||(historyFilter==='refunded'?!!r.refund:!r.refund));
   const received=rows.reduce((n,r)=>n+r.amountMinor,0);
   const refunded=rows.reduce((n,r)=>n+(r.refund?r.amountMinor:0),0);
@@ -40,7 +45,8 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   }
   useEffect(()=>{void load().catch(e=>setError(String(e)));},[communityId]);
   useEffect(()=>{setBookingId(initialBookingId);setShowForm(false);setRefund(null);},[initialBookingId]);
-  function reset(){setShowForm(false);setRefund(null);setBookingId('');setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function reset(){setShowForm(false);setRefund(null);setBookingId('');setSearch('');setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function selectBooking(id:string){reset();setBookingId(id);}
   async function save(){
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');
@@ -66,17 +72,32 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     <p className="financial-report-disclosure">Reconciliation totals cover all community history.</p>
     {!refund&&<div className="financial-report-card reconciliation-selector">
       <h3>1. Select expired booking</h3>
-      <label>Search booking ID, resident, unit or facility<input value={search} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
-      {bookingsLoading?<p role="status">Loading bookings…</p>:bookingsError?<p role="alert">Bookings unavailable.</p>:<label>Eligible expired bookings<select value={bookingId} disabled={busy} onChange={e=>{setBookingId(e.target.value);setShowForm(false);setConfirmed(false);setAmount('');setReference('');setAt('');setReason('');}}>
-        <option value="">Select booking</option>
-        {selected&&!matching.some(b=>b.id===selected.id)&&<option value={selected.id}>{bookingName(selected.data)} · {selected.id.slice(0,8).toUpperCase()}</option>}
-        {matching.map(b=><option key={b.id} value={b.id}>{bookingName(b.data)} · {residentName(b.data)} · {unitName(b.data)} · {b.id.slice(0,8).toUpperCase()}</option>)}
-      </select></label>}
-      {selected&&<div className="reconciliation-booking-summary"><strong>{bookingName(selected.data)} · Expired</strong><p>{residentName(selected.data)} · {unitName(selected.data)}</p><p>{facilityBookingDate(selected.data.bookingDateKey)} · {facilityTimeSlot(selected.data.timeSlot)} · Booking amount {money(Number(selected.data.amountMinor||0))}</p><Link to={'/bookings?record='+encodeURIComponent(selected.id)}>View original booking · {selected.id.slice(0,8).toUpperCase()}</Link></div>}
+      <label className="reconciliation-search-label">Search booking ID, resident, unit or facility<input placeholder="e.g. RIAQJKPB, N014 or Badminton Court" value={search} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
+      {bookingsLoading?<p role="status">Loading bookings…</p>:bookingsError?<p role="alert">Bookings unavailable.</p>:(!selected||search.trim())&&<div className="reconciliation-search-results">
+        <p className="reconciliation-result-count" role="status">{matching.length} eligible expired booking{matching.length===1?'':'s'} found</p>
+        {matching.length===0?<p className="reconciliation-no-results">No matching expired bookings. Try another booking ID, resident, unit or facility.</p>:<div className="reconciliation-result-list" aria-label="Matching expired bookings">
+          {matching.map(b=><button className="reconciliation-result" type="button" key={b.id} disabled={busy} onClick={()=>selectBooking(b.id)} aria-pressed={b.id===bookingId}>
+            <strong>{bookingName(b.data)} · {b.id.slice(0,8).toUpperCase()}</strong>
+            <span>{residentName(b.data)} · {unitName(b.data)||'Unit unavailable'}</span>
+            <span>{facilityBookingDate(b.data.bookingDateKey)} · {facilityTimeSlot(b.data.timeSlot)}</span>
+          </button>)}
+        </div>}
+      </div>}
+      {selected&&<div className="reconciliation-booking-summary">
+        <div className="reconciliation-booking-heading"><strong>{bookingName(selected.data)}</strong><span className="reconciliation-expired-status">Expired</span><button type="button" className="outline-link" disabled={busy} onClick={reset}>Change booking</button></div>
+        <dl className="reconciliation-booking-details">
+          <div><dt>Resident</dt><dd>{residentName(selected.data)}</dd></div>
+          <div><dt>Unit</dt><dd>{unitName(selected.data)||'—'}</dd></div>
+          <div><dt>Booking date</dt><dd>{facilityBookingDate(selected.data.bookingDateKey)||'—'}</dd></div>
+          <div><dt>Time slot</dt><dd>{facilityTimeSlot(selected.data.timeSlot)||'—'}</dd></div>
+          <div><dt>Booking amount</dt><dd>{money(Number(selected.data.amountMinor||0))}</dd></div>
+          <div><dt>Booking reference</dt><dd><Link to={'/bookings?record='+encodeURIComponent(selected.id)}>View original booking · {selected.id.slice(0,8).toUpperCase()}</Link></dd></div>
+        </dl>
+      </div>}
       {!selected&&initialBookingId&&!bookingsLoading&&<p>Linked booking is unavailable or not eligible.</p>}
       <button className="primary" type="button" disabled={!selected||busy||!loaded||bookingsLoading||bookingsError} onClick={()=>setShowForm(true)}>Record actual payment received</button>
     </div>}
-    {(showForm||refund)&&<form onSubmit={e=>{e.preventDefault();void save();}}>
+    {(showForm||refund)&&<form className="reconciliation-receipt-form" onSubmit={e=>{e.preventDefault();void save();}}>
       <fieldset className="reconciliation-fields" disabled={busy}>
         <legend>{refund?'Confirm full refund':'Record unreported receipt'}</legend>
         {refund?<p>Refund ₹{(refund.amountMinor/100).toFixed(2)} · Booking {refund.bookingId}</p>:<>
@@ -87,7 +108,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
         <label>Actual transaction reference / cash voucher<input required maxLength={200} value={reference} onChange={e=>setReference(e.target.value)}/></label>
         <label>Actual date and time (local)<input required type="datetime-local" value={at} onChange={e=>setAt(e.target.value)}/></label>
         <label>Reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-        <label className="reconciliation-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm the money was actually {refund?'refunded':'received'}.</label>
+        <label className="reconciliation-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I confirm the money was actually {refund?'refunded':'received'}.</span></label>
         <div className="reconciliation-actions"><button className="primary" type="submit" disabled={!confirmed||(!refund&&!selected)}>{busy?'Saving…':refund?'Confirm refund':'Record receipt'}</button>
         <button className="outline-link" type="button" onClick={reset}>Cancel</button></div>
       </fieldset>

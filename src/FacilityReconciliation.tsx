@@ -89,14 +89,14 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       </div>
       {bookingsLoading?<p role="status">Loading bookings…</p>:bookingsError?<p role="alert">Bookings unavailable.</p>:(!selected||search.trim()||bookingDate)&&<div className="reconciliation-search-results">
         <p className="reconciliation-result-count" role="status">{matching.length} eligible expired booking{matching.length===1?'':'s'} found</p>
-        {!search.trim()&&!bookingDate?<p className="reconciliation-no-results">Enter a search term or choose a booking date to find a reservation.</p>:matching.length===0?<p className="reconciliation-no-results">No matching expired bookings. Try changing your search or booking date.</p>:<div className="reconciliation-result-list" aria-label="Matching expired bookings">
+        {matching.length===0?<p className="reconciliation-no-results">No matching expired bookings. Try changing your search or booking date.</p>:<div className="reconciliation-result-list" aria-label="Matching expired bookings">
           {bookingResults.map(b=><button className="reconciliation-result" type="button" key={b.id} disabled={busy} onClick={()=>selectBooking(b.id)} aria-pressed={b.id===bookingId}>
             <strong>{bookingName(b.data)} · {b.id.slice(0,8).toUpperCase()}</strong>
             <span>{residentName(b.data)} · {unitName(b.data)||'Unit unavailable'}</span>
             <span>{facilityBookingDate(b.data.bookingDateKey)} · {facilityTimeSlot(b.data.timeSlot)}</span>
           </button>)}
         </div>}
-        {(search.trim()||bookingDate)&&matching.length>0&&<div className="reconciliation-pagination"><span>Showing {currentBookingPage*pageSize+1}–{Math.min((currentBookingPage+1)*pageSize,matching.length)} of {matching.length}</span><button type="button" className="outline-link" disabled={busy||currentBookingPage===0} onClick={()=>setBookingPage(currentBookingPage-1)}>Previous</button><button type="button" className="outline-link" disabled={busy||(currentBookingPage+1)*pageSize>=matching.length} onClick={()=>setBookingPage(currentBookingPage+1)}>Next</button></div>}
+        {matching.length>0&&<div className="reconciliation-pagination"><span>Showing {currentBookingPage*pageSize+1}–{Math.min((currentBookingPage+1)*pageSize,matching.length)} of {matching.length}</span><button type="button" className="outline-link" disabled={busy||currentBookingPage===0} onClick={()=>setBookingPage(currentBookingPage-1)}>Previous</button><button type="button" className="outline-link" disabled={busy||(currentBookingPage+1)*pageSize>=matching.length} onClick={()=>setBookingPage(currentBookingPage+1)}>Next</button></div>}
       </div>}
       {selected&&<div className="reconciliation-booking-summary">
         <div className="reconciliation-booking-heading"><strong>{bookingName(selected.data)}</strong><span className="reconciliation-expired-status">Expired</span><button type="button" className="outline-link" disabled={busy} onClick={reset}>Change booking</button></div>

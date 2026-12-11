@@ -6853,3 +6853,37 @@ dialog.billing-details-dialog .v2-bill-balances > div:last-child {
   .reports-section-nav > span { width:100%; }
   .reconciliation-section .reconciliation-fields { grid-template-columns:minmax(0,1fr); padding:14px; }
 }
+
+/* Expired booking reconciliation: visible search results and fine section dividers. */
+.reconciliation-section .reconciliation-selector { display:grid; gap:16px; padding:20px; }
+.reconciliation-selector > h3 { margin:0; font-size:16px; }
+.reconciliation-selector .reconciliation-search-label { display:grid; gap:8px; font-weight:600; }
+.reconciliation-search-results { display:grid; gap:8px; }
+.reconciliation-result-count,.reconciliation-no-results { margin:0; color:var(--muted); font-size:13px; }
+.reconciliation-result-list { max-height:280px; overflow:auto; border:1px solid #dce6ef; border-radius:10px; background:#fff; }
+.reconciliation-result-list .reconciliation-result { display:grid; gap:5px; width:100%; text-align:left; padding:12px 14px; border:0; border-radius:0; background:#fff; color:#14274b; white-space:normal; justify-items:start; justify-content:start; }
+.reconciliation-result-list .reconciliation-result + .reconciliation-result { border-top:1px solid #e4ebf1; }
+.reconciliation-result-list .reconciliation-result:hover,.reconciliation-result-list .reconciliation-result:focus-visible { background:#edf5fa; }
+.reconciliation-result-list .reconciliation-result > span { font-size:12px; color:var(--muted); }
+.reconciliation-booking-summary { border:1px solid #dce6ef; background:#f8fafc; border-radius:12px; padding:16px; }
+.reconciliation-booking-heading { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding-bottom:14px; border-bottom:1px solid #dfe7ee; }
+.reconciliation-booking-heading > strong { font-size:16px; }
+.reconciliation-booking-heading > button { margin-left:auto; width:auto; }
+.reconciliation-expired-status { background:#e8eef4; color:#536783; padding:4px 10px; border-radius:20px; font-size:11px; }
+.reconciliation-booking-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; column-gap:20px; }
+.reconciliation-booking-details > div { padding:12px 0; border-bottom:1px solid #e4ebf1; min-width:0; }
+.reconciliation-booking-details > div:nth-last-child(-n+2) { border-bottom:0; padding-bottom:0; }
+.reconciliation-booking-details dt { font-size:11px; color:var(--muted); margin-bottom:5px; }
+.reconciliation-booking-details dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+.reconciliation-booking-details a { color:#0e4778; text-decoration:underline; text-underline-offset:3px; }
+.reconciliation-selector > button.primary { justify-self:start; width:auto; }
+.reconciliation-section .reconciliation-receipt-form { margin-top:22px; padding-top:18px; border-top:1px solid #dce6ef; }
+.reconciliation-section .reconciliation-history { padding-top:20px; border-top:1px solid #dce6ef; }
+.reconciliation-section .reconciliation-history > label { display:grid; gap:8px; max-width:300px; }
+.reconciliation-section .reconciliation-fields > label.reconciliation-confirm { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; text-align:left; gap:10px; }
+.reconciliation-section .reconciliation-confirm span { display:inline; width:auto; }
+@media(max-width:540px) {
+  .reconciliation-section .reconciliation-selector { padding:14px; }
+  .reconciliation-booking-details { grid-template-columns:1fr; }
+  .reconciliation-booking-details > div:nth-last-child(2) { border-bottom:1px solid #e4ebf1; padding-bottom:12px; }
+}

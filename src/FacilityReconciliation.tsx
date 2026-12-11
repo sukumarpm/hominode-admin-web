@@ -17,6 +17,10 @@ const normalizeSearch = (v: unknown) => String(v ?? '').normalize('NFKC').toLowe
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
   const [search,setSearch]=useState('');
+  const [bookingDate,setBookingDate]=useState('');
+  const [bookingPage,setBookingPage]=useState(0);
+  const [historyPage,setHistoryPage]=useState(0);
+  const pageSize=5;
   const [historyFilter,setHistoryFilter]=useState('all');
   const [showForm,setShowForm]=useState(false);
   const [loaded,setLoaded]=useState(false);
@@ -30,10 +34,16 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   const selected=eligible.find(b=>b.id===bookingId);
   const tokens=normalizeSearch(search).split(' ').filter(Boolean);
   const matching=eligible.filter(b=>{
-    const haystack=normalizeSearch([b.id,b.id.slice(0,8),bookingName(b.data),residentName(b.data),unitName(b.data),b.data.buildingName,b.data.flatLabel,b.data.unitLabel,b.data.flatNumber,b.data.flatId,b.data.unitNumber,b.data.bookingDateKey].join(' '));
+    if(bookingDate && b.data.bookingDateKey!==bookingDate)return false;
+    const haystack=normalizeSearch([b.id,b.id.slice(0,8),bookingName(b.data),residentName(b.data),unitName(b.data),b.data.buildingName,b.data.flatLabel,b.data.unitLabel,b.data.flatNumber,b.data.flatId,b.data.unitNumber,b.data.bookingDateKey,facilityBookingDate(b.data.bookingDateKey)].join(' '));
     return tokens.every(token=>haystack.includes(token));
-  });
+  }).sort((a,b)=>String(b.data.bookingDateKey||'').localeCompare(String(a.data.bookingDateKey||''))||a.id.localeCompare(b.id));
+  const currentBookingPage=Math.min(bookingPage,Math.max(0,Math.ceil(matching.length/pageSize)-1));
+  const bookingResults=matching.slice(currentBookingPage*pageSize,(currentBookingPage+1)*pageSize);
   const visibleRows=rows.filter(r=>historyFilter==='all'||(historyFilter==='refunded'?!!r.refund:!r.refund));
+  const sortedHistory=[...visibleRows].sort((a,b)=>b.receivedAtMs-a.receivedAtMs||a.id.localeCompare(b.id));
+  const currentHistoryPage=Math.min(historyPage,Math.max(0,Math.ceil(sortedHistory.length/pageSize)-1));
+  const historyResults=sortedHistory.slice(currentHistoryPage*pageSize,(currentHistoryPage+1)*pageSize);
   const received=rows.reduce((n,r)=>n+r.amountMinor,0);
   const refunded=rows.reduce((n,r)=>n+(r.refund?r.amountMinor:0),0);
   async function load(){
@@ -45,7 +55,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   }
   useEffect(()=>{void load().catch(e=>setError(String(e)));},[communityId]);
   useEffect(()=>{setBookingId(initialBookingId);setShowForm(false);setRefund(null);},[initialBookingId]);
-  function reset(){setShowForm(false);setRefund(null);setBookingId('');setSearch('');setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function reset(){setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
   function selectBooking(id:string){reset();setBookingId(id);}
   async function save(){
     if(lock.current)return;
@@ -72,16 +82,21 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     <p className="financial-report-disclosure">Reconciliation totals cover all community history.</p>
     {!refund&&<div className="financial-report-card reconciliation-selector">
       <h3>1. Select expired booking</h3>
-      <label className="reconciliation-search-label">Search booking ID, resident, unit or facility<input placeholder="e.g. RIAQJKPB, N014 or Badminton Court" value={search} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
-      {bookingsLoading?<p role="status">Loading bookings…</p>:bookingsError?<p role="alert">Bookings unavailable.</p>:(!selected||search.trim())&&<div className="reconciliation-search-results">
+      <div className="reconciliation-search-filters">
+        <label className="reconciliation-search-label">Search booking ID, resident, unit, facility or date<input placeholder="e.g. N014, Badminton or 30/12/2026" value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setBookingPage(0);}}/></label>
+        <label className="reconciliation-search-label">Booking date<input type="date" aria-label="Booking date filter" value={bookingDate} disabled={busy} onChange={e=>{setBookingDate(e.target.value);setBookingPage(0);}}/></label>
+        <button className="outline-link" type="button" disabled={busy||(!search&&!bookingDate)} onClick={()=>{setSearch('');setBookingDate('');setBookingPage(0);}}>Clear filters</button>
+      </div>
+      {bookingsLoading?<p role="status">Loading bookings…</p>:bookingsError?<p role="alert">Bookings unavailable.</p>:(!selected||search.trim()||bookingDate)&&<div className="reconciliation-search-results">
         <p className="reconciliation-result-count" role="status">{matching.length} eligible expired booking{matching.length===1?'':'s'} found</p>
-        {matching.length===0?<p className="reconciliation-no-results">No matching expired bookings. Try another booking ID, resident, unit or facility.</p>:<div className="reconciliation-result-list" aria-label="Matching expired bookings">
-          {matching.map(b=><button className="reconciliation-result" type="button" key={b.id} disabled={busy} onClick={()=>selectBooking(b.id)} aria-pressed={b.id===bookingId}>
+        {!search.trim()&&!bookingDate?<p className="reconciliation-no-results">Enter a search term or choose a booking date to find a reservation.</p>:matching.length===0?<p className="reconciliation-no-results">No matching expired bookings. Try changing your search or booking date.</p>:<div className="reconciliation-result-list" aria-label="Matching expired bookings">
+          {bookingResults.map(b=><button className="reconciliation-result" type="button" key={b.id} disabled={busy} onClick={()=>selectBooking(b.id)} aria-pressed={b.id===bookingId}>
             <strong>{bookingName(b.data)} · {b.id.slice(0,8).toUpperCase()}</strong>
             <span>{residentName(b.data)} · {unitName(b.data)||'Unit unavailable'}</span>
             <span>{facilityBookingDate(b.data.bookingDateKey)} · {facilityTimeSlot(b.data.timeSlot)}</span>
           </button>)}
         </div>}
+        {(search.trim()||bookingDate)&&matching.length>0&&<div className="reconciliation-pagination"><span>Showing {currentBookingPage*pageSize+1}–{Math.min((currentBookingPage+1)*pageSize,matching.length)} of {matching.length}</span><button type="button" className="outline-link" disabled={busy||currentBookingPage===0} onClick={()=>setBookingPage(currentBookingPage-1)}>Previous</button><button type="button" className="outline-link" disabled={busy||(currentBookingPage+1)*pageSize>=matching.length} onClick={()=>setBookingPage(currentBookingPage+1)}>Next</button></div>}
       </div>}
       {selected&&<div className="reconciliation-booking-summary">
         <div className="reconciliation-booking-heading"><strong>{bookingName(selected.data)}</strong><span className="reconciliation-expired-status">Expired</span><button type="button" className="outline-link" disabled={busy} onClick={reset}>Change booking</button></div>
@@ -113,12 +128,14 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
         <button className="outline-link" type="button" onClick={reset}>Cancel</button></div>
       </fieldset>
     </form>}
-    <div className="reconciliation-history"><h3>Payment &amp; refund history</h3><label>Filter history<select value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}><option value="all">All records</option><option value="pending">Refund pending</option><option value="refunded">Refunded</option></select></label>
+    <div className="reconciliation-history"><h3>Payment &amp; refund history</h3><label>Filter history<select value={historyFilter} onChange={e=>{setHistoryFilter(e.target.value);setHistoryPage(0);}}><option value="all">All records</option><option value="pending">Refund pending</option><option value="refunded">Refunded</option></select></label>
     {loaded&&visibleRows.length===0&&<p>No matching reconciliation records.</p>}
-    {visibleRows.map(r=><article className="financial-report-card" key={r.id}>
+    {historyResults.map(r=><article className="financial-report-card" key={r.id}>
       <p><Link to={'/bookings?record='+encodeURIComponent(r.bookingId)}>Booking {r.bookingId.slice(0,8).toUpperCase()}</Link> · {residentName(bookings.find(b=>b.id===r.bookingId)?.data||{})} · Resident {r.residentId} · ₹{(r.amountMinor/100).toFixed(2)} · {r.refund?'Refunded':'Refund due'}</p>
       <p>Receipt: {r.paymentReference} · {new Date(r.receivedAtMs).toLocaleString()}</p>
       {r.refund?<p>Refund: {r.refund.payoutReference} · {new Date(r.refund.payoutAtMs).toLocaleString()}</p>:<button className="outline-link" type="button" disabled={busy} onClick={()=>{reset();setRefund(r);document.getElementById('facility-reconciliation')?.scrollIntoView({block:'start'});}}>Record full refund</button>}
-    </article>)}</div>
+    </article>)}
+    {sortedHistory.length>0&&<div className="reconciliation-pagination"><span>Showing {currentHistoryPage*pageSize+1}–{Math.min((currentHistoryPage+1)*pageSize,sortedHistory.length)} of {sortedHistory.length}</span><button type="button" className="outline-link" disabled={busy||currentHistoryPage===0} onClick={()=>setHistoryPage(currentHistoryPage-1)}>Previous</button><button type="button" className="outline-link" disabled={busy||(currentHistoryPage+1)*pageSize>=sortedHistory.length} onClick={()=>setHistoryPage(currentHistoryPage+1)}>Next</button></div>}
+    </div>
   </section>;
 }

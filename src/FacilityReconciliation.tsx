@@ -14,8 +14,13 @@ const unitName = (d: Data) => [d.buildingName, d.flatLabel || d.unitLabel || d.f
 const money = (n: number) => '₹' + (n / 100).toFixed(2);
 const normalizeSearch = (v: unknown) => String(v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
+type RefundRequest = {bookingId:string;residentId:string;amountMinor:number;paymentMethod:string;paymentReference:string;paidAtMs:number;status:string;rejectionReason?:string;proofAssetId?:string|null};
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
+  const [requests,setRequests]=useState<RefundRequest[]>([]);
+  const [requestPage,setRequestPage]=useState(0);
+  const [review,setReview]=useState<RefundRequest|null>(null);
+  const [rejectReason,setRejectReason]=useState('');
   const [search,setSearch]=useState('');
   const [bookingDate,setBookingDate]=useState('');
   const [bookingPage,setBookingPage]=useState(0);
@@ -51,12 +56,25 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     if(!communityId)return;
     await currentAuthority(session);
     const result=await call<{receipts:Receipt[]}>('listUnreportedFacilityReceipts',{communityId});
-    setRows(result.receipts);setLoaded(true);
+    const claims=await call<{requests:RefundRequest[]}>('listExpiredFacilityRefunds',{communityId});
+    setRows(result.receipts);setRequests(claims.requests);setLoaded(true);
   }
   useEffect(()=>{void load().catch(e=>setError(String(e)));},[communityId]);
   useEffect(()=>{setBookingId(initialBookingId);setShowForm(false);setRefund(null);},[initialBookingId]);
-  function reset(){setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
-  function selectBooking(id:string){reset();setBookingId(id);}
+  function reset(){setReview(null);setRejectReason('');setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function selectBooking(id:string){reset();setBookingId(id);setReview(null);}
+  const pendingRequests=requests.filter(r=>r.status==='awaiting_verification');
+  const claimPage=Math.min(requestPage,Math.max(0,Math.ceil(pendingRequests.length/5)-1));
+  function reviewRequest(r:RefundRequest){
+    selectBooking(r.bookingId);setReview(r);setAmount((r.amountMinor/100).toFixed(2));setMethod(r.paymentMethod);setReference(r.paymentReference);
+    const d=new Date(r.paidAtMs);setAt(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));
+    setReason('Verified resident refund request');setRejectReason('');setShowForm(true);
+  }
+  async function rejectRequest(){
+    if(!review||!rejectReason.trim()||lock.current)return;
+    lock.current=true;setBusy(true);setError('');
+    try{await currentAuthority(session);await call('rejectExpiredFacilityRefund',{bookingId:review.bookingId,reason:rejectReason.trim()});reset();setReview(null);await load();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{lock.current=false;setBusy(false);}
+  }
   async function save(){
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');
@@ -80,6 +98,17 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     {error&&<p role="alert">{error}</p>}
     {loaded&&<div className="financial-report-kpis">{[['Total received',received],['Refund pending',received-refunded],['Total refunded',refunded]].map(([label,value])=><article className="financial-report-kpi" key={String(label)}><span>{label}</span><strong>{money(Number(value))}</strong></article>)}</div>}
     <p className="financial-report-disclosure">Reconciliation totals cover all community history.</p>
+    <div className="financial-report-card reconciliation-selector">
+      <h3>Refund requests awaiting verification ({pendingRequests.length})</h3>
+      {!loaded?<p role="status">Loading refund requests…</p>:pendingRequests.length===0?<p>No new refund requests.</p>:pendingRequests.slice(claimPage*5,(claimPage+1)*5).map(r=><article className="reconciliation-booking-summary" key={r.bookingId}>
+        <strong>{bookingName(bookings.find(b=>b.id===r.bookingId)?.data||{})} · {r.bookingId.slice(0,8).toUpperCase()}</strong>
+        <p>{residentName(bookings.find(b=>b.id===r.bookingId)?.data||{})} · Claimed payment {money(r.amountMinor)}</p>
+        <p>{r.paymentMethod} · {r.paymentReference} · {new Date(r.paidAtMs).toLocaleString()}</p>
+        <button className="outline-link" type="button" disabled={busy} onClick={()=>reviewRequest(r)}>Review request</button>
+      </article>)}
+      {pendingRequests.length>5&&<div className="reconciliation-pagination"><span>Showing {claimPage*5+1}–{Math.min((claimPage+1)*5,pendingRequests.length)} of {pendingRequests.length}</span><button type="button" className="outline-link" disabled={claimPage===0||busy} onClick={()=>setRequestPage(claimPage-1)}>Previous</button><button type="button" className="outline-link" disabled={(claimPage+1)*5>=pendingRequests.length||busy} onClick={()=>setRequestPage(claimPage+1)}>Next</button></div>}
+    </div>
+    {review&&<div className="financial-report-card reconciliation-selector"><h3>Review resident request</h3><p>Check the actual bank transaction before recording a receipt. The claimed amount is not verified.</p><label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><button className="outline-link" type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Reject request</button></div>}
     {!refund&&<div className="financial-report-card reconciliation-selector">
       <h3>1. Select expired booking</h3>
       <div className="reconciliation-search-filters">
@@ -119,8 +148,8 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
           <p>2. Record actual receipt for {selected ? bookingName(selected.data) : "selected booking"} · {bookingId.slice(0,8).toUpperCase()}</p>
           <label>Actual amount (INR)<input required inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
         </>}
-        <label>Method<select value={method} onChange={e=>setMethod(e.target.value)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
-        <label>Actual transaction reference / cash voucher<input required maxLength={200} value={reference} onChange={e=>setReference(e.target.value)}/></label>
+        <label>Method<select disabled={!!review} value={method} onChange={e=>setMethod(e.target.value)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
+        <label>Actual transaction reference / cash voucher<input readOnly={!!review} required maxLength={200} value={reference} onChange={e=>setReference(e.target.value)}/></label>
         <label>Actual date and time (local)<input required type="datetime-local" value={at} onChange={e=>setAt(e.target.value)}/></label>
         <label>Reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <label className="reconciliation-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I confirm the money was actually {refund?'refunded':'received'}.</span></label>

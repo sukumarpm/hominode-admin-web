@@ -2963,7 +2963,19 @@ function ReportData({ s }: { s: Session }) {
   }
   return (
     <>
-      <section className="financial-report" aria-labelledby="financial-report-title">
+      <nav className="reports-section-nav" aria-label="Report sections" id="reports-navigation">
+        <span>Jump to section</span>
+        {[
+          ['financial-overview', 'Financial overview'],
+          ['facility-reconciliation', 'Facility reconciliation'],
+          ['resident-statements', 'Resident financial report'],
+          ['community-overview', 'Community overview'],
+        ].map(([id, label]) => <a key={id} href={'#' + id} onClick={event => {
+          event.preventDefault();
+          document.getElementById(id)?.scrollIntoView({block:'start', behavior:'auto'});
+        }}>{label}</a>)}
+      </nav>
+      <section id="financial-overview" className="financial-report reports-section" aria-labelledby="financial-report-title">
         <header className="financial-report-header">
           <div>
             <p className="eyebrow">Community finance</p>
@@ -3011,7 +3023,7 @@ function ReportData({ s }: { s: Session }) {
         )}
       </section>
       <FacilityReconciliation key={s.community?.id} session={s} onChanged={() => setReconciliationRevision(n => n + 1)} />
-      <section className="financial-report" aria-labelledby="resident-report-title">
+      <section id="resident-statements" className="financial-report reports-section" aria-labelledby="resident-report-title">
         <header className="financial-report-header">
           <div><p className="eyebrow">Resident statements</p><h2 id="resident-report-title">Resident financial report</h2><p>Choose a report type and reporting date range.</p></div>
           <div className="financial-report-actions">
@@ -3055,7 +3067,7 @@ function ReportData({ s }: { s: Session }) {
         </div>}
         {pendingPdf && <Modal title="Large PDF report" onClose={() => setPendingPdf(null)}><p>This complete report is {pendingPdf.pages} pages. Downloading a large PDF may use substantial memory.</p><div className="financial-report-actions"><button type="button" className="outline-link" onClick={() => setPendingPdf(null)}>Cancel</button><button type="button" className="primary" onClick={() => { downloadReportBlob(pendingPdf.blob, pendingPdf.filename); setPendingPdf(null); }}>Download PDF anyway</button></div></Modal>}
       </section>
-      <section className="community-overview" aria-labelledby="community-overview-title">
+      <section id="community-overview" className="community-overview reports-section" aria-labelledby="community-overview-title">
         <header className="community-overview-header">
           <div>
             <h2 id="community-overview-title">Community overview</h2>
@@ -3199,7 +3211,7 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
 
   return (
     <div className="financial-report-content">
-      <section aria-label="Expired facility payment reconciliation totals">
+      <section className="reports-refundable-summary" aria-label="Expired facility payment reconciliation totals">
         <h3>Refundable facility receipts — separate from billing income</h3>
         {report.unreportedFacilityActivity ? <p>Received: {formatInrMinorUnits(report.unreportedFacilityActivity.receivedMinor)} · Refunded: {formatInrMinorUnits(report.unreportedFacilityActivity.refundedMinor)} · Net cash movement: {formatInrMinorUnits(report.unreportedFacilityActivity.netMovementMinor)} · Refundable liability at period end: {formatInrMinorUnits(report.unreportedFacilityActivity.outstandingRefundableMinor)}</p> : <p>Reconciliation totals unavailable.</p>}
       </section>

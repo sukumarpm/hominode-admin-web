@@ -1294,7 +1294,17 @@ export interface BillingV2FinancialMethodSummary {
   totalMinor: number;
 }
 
+export interface UnreportedFacilityActivity {
+  receivedMinor: number;
+  refundedMinor: number;
+  netMovementMinor: number;
+  outstandingRefundableMinor: number;
+  receiptCount: number;
+  refundCount: number;
+}
+
 export interface BillingV2FinancialReport {
+  unreportedFacilityActivity?: UnreportedFacilityActivity;
   facilityRefundActivity?: ReturnType<typeof refundActivity>;
   success: true;
   schemaVersion: 1;
@@ -1382,6 +1392,12 @@ function parseBillingV2FinancialStatusCounts(
   };
 }
 
+function parseUnreportedFacilityActivity(value: unknown): UnreportedFacilityActivity | undefined {
+  const r = reportRecord(value);
+  if (!r || !nonNegativeSafeInteger(r.receivedMinor) || !nonNegativeSafeInteger(r.refundedMinor) || !nonNegativeSafeInteger(r.outstandingRefundableMinor) || !nonNegativeSafeInteger(r.receiptCount) || !nonNegativeSafeInteger(r.refundCount) || typeof r.netMovementMinor !== 'number' || !Number.isSafeInteger(r.netMovementMinor) || r.netMovementMinor !== r.receivedMinor - r.refundedMinor) return undefined;
+  return {receivedMinor:r.receivedMinor,refundedMinor:r.refundedMinor,netMovementMinor:r.netMovementMinor,outstandingRefundableMinor:r.outstandingRefundableMinor,receiptCount:r.receiptCount,refundCount:r.refundCount};
+}
+
 function parseBillingV2FinancialReport(
   value: unknown,
   expectedCommunityId: string,
@@ -1434,6 +1450,7 @@ function parseBillingV2FinancialReport(
     billingPeriod: expectedBillingPeriod,
     generatedAtMs: root.generatedAtMs,
     facilityRefundActivity: refundActivity(root.facilityRefundActivity),
+    unreportedFacilityActivity: parseUnreportedFacilityActivity(root.unreportedFacilityActivity),
     liabilitySummary: {
       billsCount: liabilitySummaryRecord.billsCount,
       billedMinor: liabilitySummaryRecord.billedMinor,

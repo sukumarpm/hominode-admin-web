@@ -14,6 +14,24 @@ const unitName = (d: Data) => [d.buildingName, d.flatLabel || d.unitLabel || d.f
 const money = (n: number) => '₹' + (n / 100).toFixed(2);
 const normalizeSearch = (v: unknown) => String(v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
+function ConfirmedDateTime({label,value,onChange,disabled}:{label:string;value:string;onChange:(value:string)=>void;disabled:boolean}) {
+  const [draft,setDraft]=useState<string|null>(null);
+  const valid=draft!==null&&draft!==''&&Number.isFinite(new Date(draft).getTime())&&new Date(draft).getTime()<=Date.now();
+  useEffect(()=>{setDraft(null);},[value]);
+  return <div style={{display:'grid',gap:8,minWidth:0}}>
+    <span style={{fontWeight:600}}>{label}</span>
+    <button type="button" disabled={disabled||draft!==null} onClick={()=>setDraft(value)}>{value?new Date(value).toLocaleString():'Select date and time'}</button>
+    {draft!==null&&<div style={{display:'grid',gap:8,padding:12,border:'1px solid var(--line, #dce6ef)',borderRadius:8}}>
+      <label>Date and time<input aria-label={label} type="datetime-local" value={draft} disabled={disabled} onChange={e=>setDraft(e.target.value)}/></label>
+      <small>Times are in your device's local time zone.</small>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" disabled={disabled||!valid} onClick={()=>{if(valid&&draft!==null){onChange(draft);setDraft(null);}}}>Apply</button>
+        <button type="button" disabled={disabled} onClick={()=>setDraft(null)}>Cancel</button>
+      </div>
+    </div>}
+    {draft!==null&&<input type="text" required value="" onChange={()=>{}} tabIndex={-1} aria-label="Apply or cancel date and time changes" onInvalid={e=>{e.preventDefault();}} style={{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}/>}
+  </div>;
+}
 type RefundRequest = {bookingId:string;residentId:string;amountMinor:number;paymentMethod:string;paymentReference:string;paidAtMs:number;status:string;rejectionReason?:string;proofAssetId?:string|null};
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
@@ -61,7 +79,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   }
   useEffect(()=>{void load().catch(e=>setError(String(e)));},[communityId]);
   useEffect(()=>{setBookingId(initialBookingId);setShowForm(false);setRefund(null);},[initialBookingId]);
-  function reset(){setReview(null);setRejectReason('');setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function reset(){setMethod('upi');setReview(null);setRejectReason('');setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
   function selectBooking(id:string){reset();setBookingId(id);setReview(null);}
   const pendingRequests=requests.filter(r=>r.status==='awaiting_verification');
   const claimPage=Math.min(requestPage,Math.max(0,Math.ceil(pendingRequests.length/5)-1));
@@ -150,7 +168,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
         </>}
         <label>Method<select disabled={!!review} value={method} onChange={e=>setMethod(e.target.value)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
         <label>Actual transaction reference / cash voucher<input readOnly={!!review} required maxLength={200} value={reference} onChange={e=>setReference(e.target.value)}/></label>
-        <label>Actual date and time (local)<input required type="datetime-local" value={at} onChange={e=>setAt(e.target.value)}/></label>
+        <ConfirmedDateTime key={refund?.id||bookingId} label="Actual date and time (local)" value={at} onChange={setAt} disabled={busy}/>
         <label>Reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <label className="reconciliation-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I confirm the money was actually {refund?'refunded':'received'}.</span></label>
         <div className="reconciliation-actions"><button className="primary" type="submit" disabled={!confirmed||(!refund&&!selected)}>{busy?'Saving…':refund?'Confirm refund':'Record receipt'}</button>

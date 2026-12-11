@@ -273,12 +273,7 @@ export function FacilityBookingActions({
     actions.push({ key: 'verify', label: 'Verify payment', kind: 'primary' });
   if ((!expired || booking.cancellationStatus === 'requested') && ['pending', 'confirmed', 'approved'].includes(String(booking.status)))
     actions.push({ key: 'cancel', label: 'Cancel booking', kind: 'danger' });
-  if (
-    Number(booking.amountMinor) > 0 &&
-    booking.paymentStatus !== 'paid' &&
-    (expired || ['cancelled', 'expired'].includes(String(booking.status)))
-  )
-    actions.push({ key: 'late_verify', label: 'Record late receipt', kind: 'neutral' });
+
   if (paymentReport && paymentReport.status !== 'rejected' && booking.paymentStatus !== 'paid' && booking.paymentStatus !== 'report_rejected')
     actions.push({ key: 'reject', label: 'Reject report', kind: 'danger' });
   if (canRefund) {

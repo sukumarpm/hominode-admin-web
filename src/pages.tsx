@@ -1,5 +1,5 @@
 import { facilityReportText } from './facilityFinance';
-import { FacilityReconciliation, eligibleExpiredBooking } from './FacilityReconciliation';
+import { FacilityReconciliation, eligibleExpiredBooking, BookingRefundSummary } from './FacilityReconciliation';
 import { FacilityBookingActions, isManagedFacilityBooking } from './FacilityBookingActions';
 import { facilityReservationExpired, facilityTimeSlot, facilityPeople, facilityBookingDate, facilityStatus } from './facilityPresentation';
 import { communityDate, communityTimeLabel } from './visitorPolicy';
@@ -2271,7 +2271,7 @@ function RecordDetails({
       ) : (
         <>
           {module === 'bookings' && s.role === 'admin' && <FacilityBookingActions session={s} id={row.id} data={d} />}
-          {module === 'bookings' && s.role === 'admin' && eligibleExpiredBooking(d) && <div className="financial-report-card"><p>Already received money against this expired reservation? Use separate payment and refund management. The booking will remain expired.</p><Link className="outline-link" to={'/reports?reconcileBooking='+encodeURIComponent(row.id)}>Open payment &amp; refund management</Link></div>}
+          {module === 'bookings' && s.role === 'admin' && eligibleExpiredBooking(d) && <BookingRefundSummary key={`${s.community?.id}/${row.id}`} session={s} bookingId={row.id}/>}
           {module === 'facilities' && <FacilityGallery data={d} title={titleOf(d)} />}
           {module === 'residents' && <ProfilePhoto data={d} name={titleOf(d)} large />}
           {module === 'buildings' && (

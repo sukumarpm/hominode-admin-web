@@ -144,7 +144,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       </article>)}
       {pendingRequests.length>5&&<div className="reconciliation-pagination"><span>Showing {claimPage*5+1}–{Math.min((claimPage+1)*5,pendingRequests.length)} of {pendingRequests.length}</span><button type="button" className="outline-link" disabled={claimPage===0||busy} onClick={()=>setRequestPage(claimPage-1)}>Previous</button><button type="button" className="outline-link" disabled={(claimPage+1)*5>=pendingRequests.length||busy} onClick={()=>setRequestPage(claimPage+1)}>Next</button></div>}
     </div>}
-    {review&&decision!=='verify'&&<Modal title="Review refund request" onClose={()=>{if(!busy)reset();}} onCancel={e=>{if(busy)e.preventDefault();else reset();}}>
+    {review&&decision!=='verify'&&<Modal title="Review refund request" onClose={()=>{if(!busy)reset();}} dismissible={!busy}>
       <div className="reconciliation-selector" style={{display:'grid',gap:12}}>
         <div className="reconciliation-booking-summary"><strong>{bookingName(selected?.data||{})} · {review.bookingId.slice(0,8).toUpperCase()}</strong><p>{residentName(selected?.data||{})} · {unitName(selected?.data||{})}</p><p>{facilityBookingDate(selected?.data.bookingDateKey)} · {facilityTimeSlot(selected?.data.timeSlot)}</p><Link to={'/bookings?record='+encodeURIComponent(review.bookingId)}>View original booking</Link></div>
         <dl className="reconciliation-booking-details"><div><dt>Claimed payment</dt><dd>{money(review.amountMinor)}</dd></div><div><dt>Booking amount</dt><dd>{selected?money(Number(selected.data.amountMinor||0)):'—'}</dd></div><div><dt>Method</dt><dd>{review.paymentMethod}</dd></div><div><dt>Reference</dt><dd>{review.paymentReference}</dd></div><div><dt>Payment date</dt><dd>{new Date(review.paidAtMs).toLocaleString()}</dd></div></dl>
@@ -186,7 +186,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       {!selected&&initialBookingId&&!bookingsLoading&&<p>Linked booking is unavailable or not eligible.</p>}
       <button className="primary" type="button" disabled={!selected||busy||!loaded||bookingsLoading||bookingsError} onClick={()=>setShowForm(true)}>Record actual payment received</button>
     </div>}
-    {(showForm||refund)&&<Modal title={refund?'Confirm completed refund':'Verify actual payment'} onClose={()=>{if(!busy)reset();}} onCancel={e=>{if(busy)e.preventDefault();else reset();}}>
+    {(showForm||refund)&&<Modal title={refund?'Confirm completed refund':'Verify actual payment'} onClose={()=>{if(!busy)reset();}} dismissible={!busy}>
     {error&&<p role="alert">{error}</p>}
     <form className="reconciliation-receipt-form" onSubmit={e=>{e.preventDefault();void save();}}>
       <fieldset className="reconciliation-fields" disabled={busy}>

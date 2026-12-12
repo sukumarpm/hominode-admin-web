@@ -47,7 +47,8 @@ type RefundRequest = {bookingId:string;residentId:string;amountMinor:number;paym
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
   const [tab,setTab]=useState<'requests'|'pending'|'history'|'manual'>(initialBookingId?'manual':'requests');
-  const [decision,setDecision]=useState<'review'|'reject'|'verify'>('review');
+  const [decision,setDecision]=useState<'review'|'reject'>('review');
+  const [editClaim,setEditClaim]=useState(false);
   const [requests,setRequests]=useState<RefundRequest[]>([]);
   const [requestPage,setRequestPage]=useState(0);
   const [review,setReview]=useState<RefundRequest|null>(null);
@@ -94,7 +95,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
   }
   useEffect(()=>{void load().catch(e=>setError(String(e)));},[communityId]);
   useEffect(()=>{reset();setBookingId(initialBookingId);if(initialBookingId)setTab('manual');},[initialBookingId]);
-  function reset(){setDecision('review');setMethod('upi');setReview(null);setRejectReason('');setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
+  function reset(){setEditClaim(false);setDecision('review');setMethod('upi');setReview(null);setRejectReason('');setShowForm(false);setRefund(null);setBookingId('');setSearch('');setBookingDate('');setBookingPage(0);setAmount('');setReference('');setAt('');setReason('');setConfirmed(false);}
   function selectBooking(id:string){reset();setBookingId(id);setReview(null);}
   const pendingRequests=requests.filter(r=>r.status==='awaiting_verification');
   const claimPage=Math.min(requestPage,Math.max(0,Math.ceil(pendingRequests.length/5)-1));
@@ -113,7 +114,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     lock.current=true;setBusy(true);setError('');
     try{
       await currentAuthority(session);
-      const ms=new Date(at).getTime();
+      const ms=review&&at===new Date(review.paidAtMs-new Date(review.paidAtMs).getTimezoneOffset()*60000).toISOString().slice(0,16)?review.paidAtMs:new Date(at).getTime();
       const minor=Math.round(Number(amount)*100);
       if(!confirmed||!reference.trim()||!reason.trim()||!Number.isFinite(ms)||ms>Date.now())throw Error('Confirm the actual transaction and complete all fields.');
       if(refund)await call('confirmUnreportedFacilityRefund',{receiptId:refund.id,payoutMethod:method,payoutReference:reference.trim(),payoutAtMs:ms,payoutCompleted:true,reason:reason.trim()});
@@ -132,7 +133,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     {loaded&&<div className="financial-report-kpis">{[['Total received',received],['Refund pending',received-refunded],['Total refunded',refunded]].map(([label,value])=><article className="financial-report-kpi" key={String(label)}><span>{label}</span><strong>{money(Number(value))}</strong></article>)}</div>}
     <p className="financial-report-disclosure">Reconciliation totals cover all community history.</p>
     <div className="reconciliation-actions" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'16px 0'}} aria-label="Refund management views">
-      {([{id:'requests',label:'New requests ('+pendingRequests.length+')'},{id:'pending',label:'Pending refunds ('+rows.filter(r=>!r.refund).length+')'},{id:'history',label:'Refund history'},{id:'manual',label:'Manual reconciliation'}] as const).map(t=><button key={t.id} type="button" className={tab===t.id?'primary':'outline-link'} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{reset();setTab(t.id);setHistoryPage(0);setHistoryFilter('all');}}>{t.label}</button>)}
+      {([{id:'requests',label:'New requests ('+pendingRequests.length+')'},{id:'pending',label:'Refunds to process ('+rows.filter(r=>!r.refund).length+')'},{id:'history',label:'Refund history'},{id:'manual',label:'Record unreported payment ('+eligible.length+' eligible bookings)'}] as const).map(t=><button key={t.id} type="button" className={tab===t.id?'primary':'outline-link'} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{reset();setTab(t.id);setHistoryPage(0);setHistoryFilter('all');}}>{t.label}</button>)}
     </div>
     {tab==='requests'&&<div className="financial-report-card reconciliation-selector">
       <h3>Refund requests awaiting verification ({pendingRequests.length})</h3>
@@ -144,18 +145,18 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       </article>)}
       {pendingRequests.length>5&&<div className="reconciliation-pagination"><span>Showing {claimPage*5+1}–{Math.min((claimPage+1)*5,pendingRequests.length)} of {pendingRequests.length}</span><button type="button" className="outline-link" disabled={claimPage===0||busy} onClick={()=>setRequestPage(claimPage-1)}>Previous</button><button type="button" className="outline-link" disabled={(claimPage+1)*5>=pendingRequests.length||busy} onClick={()=>setRequestPage(claimPage+1)}>Next</button></div>}
     </div>}
-    {review&&decision!=='verify'&&<Modal title="Review refund request" onClose={()=>{if(!busy)reset();}} dismissible={!busy}>
+    {review&&<Modal title="Review refund request" onClose={()=>{if(!busy)reset();}} dismissible={!busy}>
       <div className="reconciliation-selector" style={{display:'grid',gap:12}}>
         <div className="reconciliation-booking-summary"><strong>{bookingName(selected?.data||{})} · {review.bookingId.slice(0,8).toUpperCase()}</strong><p>{residentName(selected?.data||{})} · {unitName(selected?.data||{})}</p><p>{facilityBookingDate(selected?.data.bookingDateKey)} · {facilityTimeSlot(selected?.data.timeSlot)}</p><Link to={'/bookings?record='+encodeURIComponent(review.bookingId)}>View original booking</Link></div>
-        <dl className="reconciliation-booking-details"><div><dt>Claimed payment</dt><dd>{money(review.amountMinor)}</dd></div><div><dt>Booking amount</dt><dd>{selected?money(Number(selected.data.amountMinor||0)):'—'}</dd></div><div><dt>Method</dt><dd>{review.paymentMethod}</dd></div><div><dt>Reference</dt><dd>{review.paymentReference}</dd></div><div><dt>Payment date</dt><dd>{new Date(review.paidAtMs).toLocaleString()}</dd></div></dl>
+        <dl className="reconciliation-booking-details"><div><dt>Claimed payment</dt><dd>{money(review.amountMinor)}</dd></div><div><dt>Booking amount</dt><dd>{selected?money(Number(selected.data.amountMinor||0)):'—'}</dd></div><div><dt>Method</dt><dd>{review.paymentMethod==='upi'?'UPI':review.paymentMethod==='bank_transfer'?'Bank transfer':'Cash'}</dd></div><div><dt>Reference</dt><dd>{review.paymentReference}</dd></div><div><dt>Payment date</dt><dd>{new Date(review.paidAtMs).toLocaleString()}</dd></div></dl>
         {review.proofAssetId?<RefundProof key={review.proofAssetId} assetId={review.proofAssetId}/>:<p>No payment proof attached.</p>}
-        <p>Verify actual receipt of money before accepting this claim. The booking stays expired.</p>
+        <p>Check that the community actually received this payment. The image is optional evidence. The booking stays expired.</p>
         {error&&<p role="alert">{error}</p>}
-        {decision==='reject'?<><label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><div className="reconciliation-actions"><button type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Confirm rejection</button><button type="button" disabled={busy} onClick={()=>setDecision('review')}>Back</button></div></>:<div className="reconciliation-actions"><button type="button" disabled={busy} onClick={()=>setDecision('reject')}>Reject request</button><button className="primary" type="button" disabled={busy||!selected||!loaded} onClick={()=>{setDecision('verify');setShowForm(true);}}>Verify payment</button></div>}
+        {decision==='reject'?<><label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><div className="reconciliation-actions"><button type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Confirm rejection</button><button type="button" disabled={busy} onClick={()=>setDecision('review')}>Back</button></div></>:<form onSubmit={e=>{e.preventDefault();void save();}} style={{display:'grid',gap:12}}><button type="button" className="outline-link" disabled={busy} onClick={()=>{setEditClaim(v=>!v);setConfirmed(false);}}>{editClaim?'Hide corrections':'Correct received amount or payment date'}</button>{editClaim&&<fieldset disabled={busy} style={{display:'grid',gap:12}}><label>Actual received amount (INR)<input required inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setConfirmed(false);}}/></label><ConfirmedDateTime label="Actual received date and time" value={at} onChange={v=>{setAt(v);setConfirmed(false);}} disabled={busy}/></fieldset>}<p>Actual amount to record: {money(Math.round(Number(amount)*100))} · {at?new Date(at).toLocaleString():'Date not selected'}</p><label className="reconciliation-confirm" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:8}}><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I confirm the money was actually received.</label><div className="reconciliation-actions"><button type="button" disabled={busy} onClick={()=>{setConfirmed(false);setDecision('reject');}}>Reject request</button><button className="primary" type="submit" disabled={busy||!selected||!loaded||!confirmed}>{busy?'Saving…':'Confirm payment received'}</button></div></form>}
       </div>
     </Modal>}
     {tab==='manual'&&!showForm&&<div className="financial-report-card reconciliation-selector">
-      <h3>Manual reconciliation</h3><p>Use only for payments reported directly to Admin. Select the expired booking to record actual money received.</p>
+      <h3>Record unreported payment</h3><p>Use only when a resident contacts Admin directly. Eligible bookings are not refund obligations until actual payment is confirmed.</p>
       <div className="reconciliation-search-filters">
         <label className="reconciliation-search-label">Search booking ID, resident, unit, facility or date<input placeholder="e.g. N014, Badminton or 30/12/2026" value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setBookingPage(0);}}/></label>
         <label className="reconciliation-search-label">Booking date<input type="date" aria-label="Booking date filter" value={bookingDate} disabled={busy} onChange={e=>{setBookingDate(e.target.value);setBookingPage(0);}}/></label>
@@ -204,8 +205,8 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
         <button className="outline-link" type="button" onClick={reset}>Cancel</button></div>
       </fieldset>
     </form></Modal>}
-    {(tab==='pending'||tab==='history')&&<div className="reconciliation-history"><h3>{tab==='pending'?'Pending refunds':'Refund history'}</h3>{tab==='history'&&<label>Filter history<select value={historyFilter} onChange={e=>{setHistoryFilter(e.target.value);setHistoryPage(0);}}><option value="all">All completed and rejected</option><option value="refunded">Refunded</option><option value="rejected">Rejected</option></select></label>}
-    {loaded&&sortedHistory.length===0&&<p>{tab==='pending'?'No pending refunds.':'No matching history records.'}</p>}
+    {(tab==='pending'||tab==='history')&&<div className="reconciliation-history"><h3>{tab==='pending'?'Refunds to process':'Refund history'}</h3>{tab==='pending'&&<p>Return the verified amount externally before recording the completed refund.</p>}{tab==='history'&&<label>Filter history<select value={historyFilter} onChange={e=>{setHistoryFilter(e.target.value);setHistoryPage(0);}}><option value="all">All completed and rejected</option><option value="refunded">Refunded</option><option value="rejected">Rejected</option></select></label>}
+    {loaded&&sortedHistory.length===0&&<p>{tab==='pending'?'No verified payments awaiting refund.':'No matching history records.'}</p>}
     {historyResults.map(item=>{const r=item.receipt;return !r?<article className="financial-report-card" key={item.key}><p><Link to={'/bookings?record='+encodeURIComponent(item.claim!.bookingId)}>Booking {item.claim!.bookingId.slice(0,8).toUpperCase()}</Link> · Rejected</p><p>Claimed {money(item.claim!.amountMinor)} · {item.claim!.rejectionReason}</p></article>:<article className="financial-report-card" key={r.id}>
       <p><Link to={'/bookings?record='+encodeURIComponent(r.bookingId)}>Booking {r.bookingId.slice(0,8).toUpperCase()}</Link> · {residentName(bookings.find(b=>b.id===r.bookingId)?.data||{})} · Resident {r.residentId} · ₹{(r.amountMinor/100).toFixed(2)} · {r.refund?'Refunded':'Refund due'}</p>
       <p>Receipt: {r.paymentReference} · {new Date(r.receivedAtMs).toLocaleString()}</p>

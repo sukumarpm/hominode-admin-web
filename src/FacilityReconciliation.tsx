@@ -33,6 +33,15 @@ function ConfirmedDateTime({label,value,onChange,disabled}:{label:string;value:s
     {draft!==null&&<input type="text" required value="" onChange={()=>{}} tabIndex={-1} aria-label="Apply or cancel date and time changes" onInvalid={e=>{e.preventDefault();}} style={{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}/>}
   </div>;
 }
+function RefundProof({assetId}:{assetId:string}) {
+  const [expanded,setExpanded]=useState(false);
+  return <div style={{display:'grid',gap:8,justifyItems:'start',marginTop:8}}>
+    <button type="button" className="outline-link" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Collapse payment proof':'View full payment proof'}</button>
+    <div className={expanded?'refund-proof-expanded':'refund-proof-thumbnail'}>
+      <StorageImage reference={'hominode-image:'+assetId} alt="Refund request payment proof"/>
+    </div>
+  </div>;
+}
 type RefundRequest = {bookingId:string;residentId:string;amountMinor:number;paymentMethod:string;paymentReference:string;paidAtMs:number;status:string;rejectionReason?:string;proofAssetId?:string|null};
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
@@ -127,7 +136,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       </article>)}
       {pendingRequests.length>5&&<div className="reconciliation-pagination"><span>Showing {claimPage*5+1}–{Math.min((claimPage+1)*5,pendingRequests.length)} of {pendingRequests.length}</span><button type="button" className="outline-link" disabled={claimPage===0||busy} onClick={()=>setRequestPage(claimPage-1)}>Previous</button><button type="button" className="outline-link" disabled={(claimPage+1)*5>=pendingRequests.length||busy} onClick={()=>setRequestPage(claimPage+1)}>Next</button></div>}
     </div>
-    {review&&<div className="financial-report-card reconciliation-selector"><h3>Review resident request</h3><p>Check the actual bank transaction before recording a receipt. The claimed amount is not verified.</p>{review.proofAssetId?<div><strong>Attached payment proof</strong><StorageImage reference={'hominode-image:'+review.proofAssetId} alt="Refund request payment proof"/></div>:<p>No payment proof attached.</p>}<label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><button className="outline-link" type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Reject request</button></div>}
+    {review&&<div className="financial-report-card reconciliation-selector"><h3>Review resident request</h3><p>Check the actual bank transaction before recording a receipt. The claimed amount is not verified.</p>{review.proofAssetId?<div><strong>Attached payment proof</strong><RefundProof key={review.proofAssetId} assetId={review.proofAssetId}/></div>:<p>No payment proof attached.</p>}<label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><button className="outline-link" type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Reject request</button></div>}
     {!refund&&<div className="financial-report-card reconciliation-selector">
       <h3>1. Select expired booking</h3>
       <div className="reconciliation-search-filters">

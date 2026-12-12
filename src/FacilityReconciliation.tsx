@@ -3,6 +3,7 @@ import { call } from './firebase';
 import { currentAuthority } from './actions';
 import type { Session, Row, Data } from './models';
 import { Link } from 'react-router-dom';
+import { StorageImage } from './privateImages';
 import { facilityReservationExpired, facilityBookingDate, facilityTimeSlot } from './facilityPresentation';
 
 export function eligibleExpiredBooking(d: Data) {
@@ -126,7 +127,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
       </article>)}
       {pendingRequests.length>5&&<div className="reconciliation-pagination"><span>Showing {claimPage*5+1}–{Math.min((claimPage+1)*5,pendingRequests.length)} of {pendingRequests.length}</span><button type="button" className="outline-link" disabled={claimPage===0||busy} onClick={()=>setRequestPage(claimPage-1)}>Previous</button><button type="button" className="outline-link" disabled={(claimPage+1)*5>=pendingRequests.length||busy} onClick={()=>setRequestPage(claimPage+1)}>Next</button></div>}
     </div>
-    {review&&<div className="financial-report-card reconciliation-selector"><h3>Review resident request</h3><p>Check the actual bank transaction before recording a receipt. The claimed amount is not verified.</p><label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><button className="outline-link" type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Reject request</button></div>}
+    {review&&<div className="financial-report-card reconciliation-selector"><h3>Review resident request</h3><p>Check the actual bank transaction before recording a receipt. The claimed amount is not verified.</p>{review.proofAssetId?<div><strong>Attached payment proof</strong><StorageImage reference={'hominode-image:'+review.proofAssetId} alt="Refund request payment proof"/></div>:<p>No payment proof attached.</p>}<label>Rejection reason<input value={rejectReason} maxLength={500} disabled={busy} onChange={e=>setRejectReason(e.target.value)}/></label><button className="outline-link" type="button" disabled={busy||!rejectReason.trim()} onClick={()=>void rejectRequest()}>Reject request</button></div>}
     {!refund&&<div className="financial-report-card reconciliation-selector">
       <h3>1. Select expired booking</h3>
       <div className="reconciliation-search-filters">

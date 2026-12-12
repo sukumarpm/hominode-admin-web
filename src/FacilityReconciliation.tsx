@@ -45,6 +45,21 @@ function RefundProof({assetId}:{assetId:string}) {
 }
 type RefundRequest = {bookingId:string;residentId:string;amountMinor:number;paymentMethod:string;paymentReference:string;paidAtMs:number;status:string;rejectionReason?:string;proofAssetId?:string|null};
 type Receipt = {id:string; bookingId:string; residentId:string; amountMinor:number; paymentReference:string; receivedAtMs:number; refund?:{payoutReference:string; payoutAtMs:number}};
+export function BookingRefundSummary({session,bookingId}:{session:Session;bookingId:string}) {
+  const [state,setState]=useState<{receipts:Receipt[];requests:RefundRequest[]}|null>(null);
+  const [error,setError]=useState(false);
+  const communityId=session.community?.id;
+  useEffect(()=>{let active=true;setState(null);setError(false);
+    if(!communityId)return;
+    void (async()=>{await currentAuthority(session);const [a,b]=await Promise.all([call<{receipts:Receipt[]}>('listUnreportedFacilityReceipts',{communityId}),call<{requests:RefundRequest[]}>('listExpiredFacilityRefunds',{communityId})]);if(active)setState({receipts:a.receipts,requests:b.requests});})().catch(()=>{if(active)setError(true);});
+    return()=>{active=false;};
+  },[communityId,bookingId,session.uid]);
+  const receipt=state?.receipts.find(r=>r.bookingId===bookingId);
+  const claim=state?.requests.find(r=>r.bookingId===bookingId);
+  const labels:Record<string,string>={awaiting_verification:'Awaiting verification',refund_pending:'Refund pending',verified:'Refund pending',refunded:'Refunded',rejected:'Rejected'};
+  const status=receipt?(receipt.refund?'Refunded':'Refund pending'):claim?(labels[claim.status]||claim.status):'Not requested';
+  return <div className="financial-report-card"><h3>Refund details</h3>{error?<p>Refund status unavailable.</p>:!state?<p>Loading refund status…</p>:<><p>Refund status: <strong>{status}</strong></p>{receipt?<p>{receipt.refund?'Refunded amount':'Refund due'}: {money(receipt.amountMinor)}</p>:claim&&<p>Claimed amount: {money(claim.amountMinor)}</p>}{receipt?.refund&&<p>Refund reference: {receipt.refund.payoutReference} · {new Date(receipt.refund.payoutAtMs).toLocaleString()}</p>}{claim?.status==='rejected'&&claim.rejectionReason&&<p>Reason: {claim.rejectionReason}</p>}</>}<Link className="outline-link" to={'/reports?reconcileBooking='+encodeURIComponent(bookingId)}>Open refund management</Link></div>;
+}
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
   const [tab,setTab]=useState<'requests'|'pending'|'history'|'manual'>(initialBookingId?'manual':'requests');
   const [decision,setDecision]=useState<'review'|'reject'>('review');

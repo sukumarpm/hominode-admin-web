@@ -3228,7 +3228,19 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
         </article>
         <article className="financial-report-kpi">
           <span>Gross collections</span>
-          <strong>{formatInrMinorUnits(totalReceivedMinor)}</strong><p>{facilityReportText(report.facilityRefundActivity)}</p>
+          <strong>{formatInrMinorUnits(totalReceivedMinor)}</strong>
+          {report.facilityRefundActivity ? (
+            <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #e4ebf6', paddingTop: 10, fontSize: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+                <span>Facility refunds</span>
+                <b>{formatInrMinorUnits(report.facilityRefundActivity.facilityRefundsMinor)}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, borderTop: '1px solid #e4ebf6', paddingTop: 8, color: '#166b50', fontWeight: 700 }}>
+                <span>Net collections</span>
+                <b>{formatInrMinorUnits(report.facilityRefundActivity.netCollectionsMinor)}</b>
+              </div>
+            </div>
+          ) : <p>{facilityReportText(report.facilityRefundActivity)}</p>}
         </article>
         <article className="financial-report-kpi">
           <span>Outstanding</span>

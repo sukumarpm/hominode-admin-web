@@ -675,7 +675,7 @@ function ScopedModule({
           categoryFilter === 'all' ||
           str(r.data.type) === categoryFilter ||
           str(r.data.category) === categoryFilter) &&
-        [titleOf(r.data), ...Object.values(r.data).filter((v) => typeof v === 'string')]
+        [titleOf(r.data), ...(adminBookings ? [r.id] : []), ...Object.values(r.data).filter((v) => typeof v === 'string')]
           .join(' ')
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -1240,7 +1240,7 @@ function ScopedModule({
                           {module === 'payments'
                             ? first(row.data, ['flatLabel', 'unitLabel', 'flatId']) ||
                               (str(row.data.billId) ? 'View payment for bill details' : 'View payment details')
-                            : adminBookings ? '' : first(row.data, ['phoneNumber', 'email', 'flatLabel'], row.id)}
+                            : adminBookings ? `Booking ID: ${row.id.slice(0, 8).toUpperCase()}` : first(row.data, ['phoneNumber', 'email', 'flatLabel'], row.id)}
                         </small>
                         {module === 'visitors' && <small>Authorization: {authorizationLabel(row.data)}</small>}
                       </th>

@@ -6913,3 +6913,83 @@ dialog.billing-details-dialog .v2-bill-balances > div:last-child {
 .reconciliation-section .refund-proof-thumbnail img { display:block; width:auto; height:auto; max-width:min(320px,100%); max-height:180px; object-fit:contain; border:1px solid var(--line); border-radius:8px; }
 .reconciliation-section .refund-proof-expanded { width:100%; max-width:100%; max-height:70vh; overflow:auto; border:1px solid var(--line); border-radius:8px; }
 .reconciliation-section .refund-proof-expanded img { display:block; width:auto; height:auto; max-width:100%; max-height:none; object-fit:contain; }
+
+
+/* Super Admin community subscription details */
+dialog:has(.commercial-subscription-panel) {
+  width: min(700px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.commercial-subscription-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: 16px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.commercial-subscription-panel h3,
+.commercial-subscription-panel h4,
+.commercial-subscription-panel p,
+.commercial-subscription-panel dl,
+.commercial-subscription-panel dd {
+  margin: 0;
+}
+.commercial-subscription-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.commercial-subscription-summary,
+.commercial-subscription-editor {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fbff;
+}
+.commercial-subscription-summary strong { font-size: 16px; }
+.commercial-subscription-facts,
+.commercial-subscription-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.commercial-subscription-facts dt,
+.commercial-subscription-limits dt { color: var(--muted); }
+.commercial-subscription-facts dd,
+.commercial-subscription-limits dd { font-weight: 600; }
+.commercial-subscription-facts dd { margin-top: 4px; }
+.commercial-subscription-limits {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.commercial-subscription-limits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.commercial-subscription-limits > div:nth-child(even) { background: #f8fbff; }
+.commercial-subscription-limits > div:last-child { border-bottom: 0; }
+.commercial-subscription-limits dd { text-align: right; overflow-wrap: anywhere; }
+.commercial-subscription-device {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.commercial-subscription-panel .button-row > button { flex: 1 1 auto; white-space: normal; }
+@media (max-width: 520px) {
+  .commercial-subscription-inputs { grid-template-columns: minmax(0, 1fr); }
+  .commercial-subscription-panel .button-row > button { flex-basis: 100%; }
+}

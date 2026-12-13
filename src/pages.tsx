@@ -6,6 +6,7 @@ import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
 import { CommunityPhotoManager } from './CommunityPhotoManager';
+import { CommercialSubscriptionPanel } from './CommercialSubscriptionPanel';
 import {
   ArrowRight,
   Building2,
@@ -2274,6 +2275,7 @@ function RecordDetails({
           {module === 'bookings' && s.role === 'admin' && eligibleExpiredBooking(d) && <BookingRefundSummary key={`${s.community?.id}/${row.id}`} session={s} bookingId={row.id}/>}
           {module === 'facilities' && <FacilityGallery data={d} title={titleOf(d)} />}
           {module === 'residents' && <ProfilePhoto data={d} name={titleOf(d)} large />}
+          {module === 'communities' && s.role === 'superAdmin' && <CommercialSubscriptionPanel key={row.id} communityId={row.id} />}
           {module === 'buildings' && (
             <CommunityPhotoManager
               key={`${s.uid}/${s.community?.id}/${row.id}`}

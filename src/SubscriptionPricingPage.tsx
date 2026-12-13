@@ -114,17 +114,32 @@ export function SubscriptionPricingPage() {
             {valid && <>
               <h3>Payment preview (before discounts)</h3>
               <p>Monthly equivalents are informational only, not a payment schedule.</p>
-              {([{ name: 'Essential', price: essential }, { name: 'Premium', price: premium }]).map(({ name, price }) => {
-                const total = installmentTotal(price, surcharge);
-                const first = Math.ceil(total / 2);
-                return <div key={name}>
-                  <h4>{name}</h4>
-                  <p>Monthly equivalent: {money(price / 12)}</p>
-                  <p>Yearly payment: {money(price)}</p>
-                  <p>Half-yearly installments: {money(first)} + {money(total - first)}</p>
-                  <p>Half-yearly total: {money(total)}</p>
-                </div>;
-              })}
+              <div className="table-wrap" role="region" aria-label="Payment comparison" tabIndex={0}>
+                <table style={{ minWidth: 420, fontSize: 14 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Payment details</th>
+                      <th scope="col" style={{ textAlign: 'right' }}>Essential</th>
+                      <th scope="col" style={{ textAlign: 'right' }}>Premium</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {([
+                      ['Monthly equivalent', essential / 12, premium / 12],
+                      ['Yearly payment', essential, premium],
+                      ['Half-yearly — first installment', Math.ceil(installmentTotal(essential, surcharge) / 2), Math.ceil(installmentTotal(premium, surcharge) / 2)],
+                      ['Half-yearly — second installment', Math.floor(installmentTotal(essential, surcharge) / 2), Math.floor(installmentTotal(premium, surcharge) / 2)],
+                      ['Half-yearly total', installmentTotal(essential, surcharge), installmentTotal(premium, surcharge)],
+                    ] as const).map(([label, essentialAmount, premiumAmount]) => (
+                      <tr key={label}>
+                        <th scope="row">{label}</th>
+                        <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}><strong>{money(essentialAmount)}</strong></td>
+                        <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}><strong>{money(premiumAmount)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>}
             <button className="primary" type="submit" disabled={busy || !valid || (pricing.configured && !dirty)}>
               {saving ? 'Saving…' : 'Save pricing'}

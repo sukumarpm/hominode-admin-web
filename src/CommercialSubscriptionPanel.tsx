@@ -81,37 +81,44 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   }
   if (loading) return <section><h3>Subscription</h3><p>Loading…</p></section>;
   const commercial = subscription?.schemaVersion === 2;
-  return <section>
-    <h3>Subscription</h3>
+  return <section className="commercial-subscription-panel">
+    <div className="commercial-subscription-heading">
+      <h3>Subscription</h3>
+      <button disabled={busy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button>
+    </div>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <button disabled={busy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button>
-    {subscription && <><p>{subscription.planName} — {subscription.status}</p><p>Started: {date(subscription.startsAtMs)} · {commercial ? 'Contract ends' : 'Ends'}: {date(commercial ? subscription.contractEndsAtMs : subscription.endsAtMs)}</p></>}
+    {subscription && <div className="commercial-subscription-summary">
+      <div className="commercial-subscription-heading"><strong>{subscription.planName}</strong><span className={'pill ' + subscription.status.toLowerCase()}>{subscription.status}</span></div>
+      <dl className="commercial-subscription-facts"><div><dt>Started</dt><dd>{date(subscription.startsAtMs)}</dd></div><div><dt>{commercial ? 'Contract ends' : 'Ends'}</dt><dd>{date(commercial ? subscription.contractEndsAtMs : subscription.endsAtMs)}</dd></div></dl>
+    </div>}
     {subscription && !commercial && <p>Legacy subscription. Commercial migration is not enabled.</p>}
     {commercial && subscription && <>
-      <h4>Capacity limits</h4>
-      <dl>{Object.entries(capacities).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.prototype.hasOwnProperty.call(subscription.limits, key) ? String(subscription.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
-      <p>New bills: {subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'} · Paid bookings: {subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</p>
-      <button disabled={busy} onClick={beginEdit}>Edit capacity limits</button>
-      <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin Mobile installations</button>
-      <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security Mobile installations</button>
+      <div className="commercial-subscription-heading"><h4>Capacity limits</h4><button disabled={busy} onClick={beginEdit}>Edit capacity limits</button></div>
+      <dl className="commercial-subscription-limits">{Object.entries(capacities).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.prototype.hasOwnProperty.call(subscription.limits, key) ? String(subscription.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
+      <dl className="commercial-subscription-limits"><div><dt>New bills</dt><dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd></div><div><dt>Paid bookings</dt><dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd></div></dl>
+      <h4>Mobile installations</h4>
+      <div className="button-row">
+        <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin Mobile installations</button>
+        <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security Mobile installations</button>
+      </div>
     </>}
     {!subscription && !error && <><p>No subscription assigned. Commercial activation is currently disabled.</p><button disabled={busy} onClick={beginEdit}>Prepare commercial allocation</button></>}
-    {editing && <div>
+    {editing && <div className="commercial-subscription-editor">
       {!commercial && <>
         <label>Plan <select value={plan} onChange={e => setPlan(e.target.value)}><option value="promotional">Promotional</option><option value="essential">Essential</option><option value="premium">Premium</option></select></label>
         {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} onChange={e => setSchedule(e.target.value)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%) <input value={discount} onChange={e => setDiscount(e.target.value)} /></label></>}
       </>}
       <p>Blank uses plan default. Enter a whole number or unlimited. Lower limits do not delete existing records.</p>
-      {Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}
-      <button disabled={busy} onClick={() => void run(save)}>{commercial ? 'Save limits' : 'Submit allocation'}</button>
-      <button disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+      <div className="commercial-subscription-inputs">{Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}</div>
+      <div className="button-row"><button className="primary" disabled={busy} onClick={() => void run(save)}>{commercial ? 'Save limits' : 'Submit allocation'}</button>
+      <button disabled={busy} onClick={() => setEditing(false)}>Cancel</button></div>
     </div>}
-    {devices && <div>
+    {devices && <div className="commercial-subscription-editor">
       <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} Mobile installations</h4>
       <p>Used: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
       {devices.result.installations.length === 0 && <p>No registered installations.</p>}
-      {devices.result.installations.map(d => <div key={d.installationKey}>
+      {devices.result.installations.map(d => <div className="commercial-subscription-device" key={d.installationKey}>
         <p>{d.platform} — {d.revoked ? 'Revoked' : 'Active'} · {date(d.registeredAtMs)} · {d.registeredBy}</p>
         <small style={{ overflowWrap: 'anywhere' }}>{d.installationKey}</small>
         {!d.revoked && <button disabled={busy} onClick={() => {

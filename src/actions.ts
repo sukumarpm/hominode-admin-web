@@ -1828,22 +1828,19 @@ export async function createFacility(session: Session, values: CreateFacilityInp
   const building = (await getDocFromServer(doc(firebase().db, 'buildings', buildingId))).data();
   if (!building) throw Error('Building does not exist.');
   if (building.communityId !== s.community.id) throw Error('Building is outside your community.');
-  return addDoc(collection(firebase().db, 'amenities'), {
+  const result = await call<{amenityId: string}>('createFacility', {
     ...fields,
     buildingId,
-    buildingName: first(building, ['buildingName', 'name'], buildingId),
     communityId: s.community.id,
-    adminId: s.uid,
-    authorId: s.uid,
-    authorName: s.profile.name,
     maxCapacity: 1,
     allowMultipleBookings: false,
     bookingDurations: ['1 hour'],
     hasSubscriptionPackages: false,
     subscriptionPackages: {},
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
+  if (typeof result?.amenityId !== 'string' || !result.amenityId)
+    throw Error('Facility creation returned an invalid identifier.');
+  return doc(firebase().db, 'amenities', result.amenityId);
 }
 
 async function facilityTarget(session: Session, amenityId: string) {

@@ -69,5 +69,6 @@ export const platformNav: Navigation[] = [
   { path: 'dashboard', label: 'Platform Overview', icon: ChartNoAxesCombined },
   { path: 'communities', label: 'Communities', icon: Building2 },
   { path: 'admins', label: 'Administrators', icon: Users },
+  { path: 'subscription-pricing', label: 'Subscription Pricing', icon: WalletCards },
   { path: 'settings', label: 'Settings', icon: Settings },
 ];

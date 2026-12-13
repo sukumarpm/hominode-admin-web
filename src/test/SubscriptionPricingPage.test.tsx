@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { SubscriptionPricingPage } from '../SubscriptionPricingPage';
 const mocks = vi.hoisted(() => ({ call: vi.fn() }));
@@ -17,8 +17,15 @@ it('loads defaults, previews installments, and saves the initial configuration',
   expect(essential).toHaveValue('7188');
   expect(screen.getByLabelText('Premium annual price (₹)')).toHaveValue('10788');
   expect(screen.getByLabelText('Half-yearly surcharge (%)')).toHaveValue('10');
-  expect(screen.getByText(/Half-yearly installments: ₹3,953.40/)).toBeInTheDocument();
-  expect(screen.getByText(/Half-yearly installments: ₹5,933.40/)).toBeInTheDocument();
+  const table = screen.getByRole('table');
+  for (const label of ['Half-yearly — first installment', 'Half-yearly — second installment']) {
+    const row = within(table).getByRole('row', { name: new RegExp(label) });
+    expect(within(row).getByText('₹3,953.40')).toBeInTheDocument();
+    expect(within(row).getByText('₹5,933.40')).toBeInTheDocument();
+  }
+  const total = within(table).getByRole('row', { name: /Half-yearly total/ });
+  expect(within(total).getByText('₹7,906.80')).toBeInTheDocument();
+  expect(within(total).getByText('₹11,866.80')).toBeInTheDocument();
   mocks.call.mockResolvedValueOnce({ ...defaults, configured: true });
   fireEvent.click(screen.getByRole('button', { name: 'Save pricing' }));
   await screen.findByText('Subscription pricing saved.');

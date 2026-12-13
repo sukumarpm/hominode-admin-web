@@ -14,6 +14,7 @@ import { APP_ROLE } from './role';
 import { useAuth } from './session';
 import { Shell } from './Shell';
 import { SosPage } from './SosPage';
+import { SubscriptionPricingPage } from './SubscriptionPricingPage';
 import { canUseFeature } from './subscription';
 import { SubscriptionProvider, useSubscription } from './subscriptionContext';
 
@@ -284,6 +285,7 @@ export function App() {
             <Route element={<PlatformGuard />}>
               <Route path="communities" element={<ModulePage module="communities" />} />
               <Route path="admins" element={<ModulePage module="admins" />} />
+              <Route path="subscription-pricing" element={<SubscriptionPricingPage />} />
             </Route>
             <Route path="profile" element={<ProfilePage />} />
             <Route path="settings" element={<ProfilePage settings />} />

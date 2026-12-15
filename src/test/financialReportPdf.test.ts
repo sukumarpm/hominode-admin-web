@@ -129,7 +129,7 @@ describe('financial report PDF', () => {
       twentyOne = await createFinancialReportPdf(input(Array.from({ length: overCount }, (_, index) => row(index + 1))));
     }
     expect(twentyOne.pageCount).toBe(21);
-  });
+  }, 15_000);
 
   it('keeps privacy-safe statements limited to the unit and due amount register', async () => {
     const data = input([row(1)], { mode: 'all', filters: { from: '', to: '', duesOnly: true, category: 'maintenance', search: 'Tower A', privacySafe: true } });

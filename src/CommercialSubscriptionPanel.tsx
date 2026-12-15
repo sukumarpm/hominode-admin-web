@@ -207,6 +207,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <dl className="commercial-subscription-limits">{Object.entries(capacities).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.prototype.hasOwnProperty.call(subscription.limits, key) ? String(subscription.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
       <dl className="commercial-subscription-limits"><div><dt>New bills</dt><dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd></div><div><dt>Paid bookings</dt><dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd></div></dl>
       <h4>Mobile app installations</h4>
+      <p>Counts show active registered installations. Uninstalling an app alone does not release its device slot.</p>
       <div className="commercial-subscription-limits">
         <div><dt>Admin app installations</dt><dd>{deviceCounts ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
         <div><dt>Security app installations</dt><dd>{deviceCounts ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
@@ -271,10 +272,10 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       {devices.result.installations.map(d => <div className="commercial-subscription-device" key={d.installationKey}>
         <p>{d.platform} · {date(d.registeredAtMs)} · Ref {d.installationKey.slice(-6)} · {d.revoked ? 'Revoked' : 'Active'}</p>
         {!d.revoked && <button disabled={busy} onClick={() => {
-          if (window.confirm('Revoke this installation? The old device will lose authorization at its next check, and its slot can be used by another device.')) void run(async () => {
+          if (window.confirm('Revoke this installation? Its slot will be freed for another device. Access blocking on the old device takes effect when strict device enforcement is active.')) void run(async () => {
             await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });
             await loadDevices(devices.role);
-            setMessage('Installation revoked. The slot is available for another device.');
+            setMessage('Installation revoked. Its slot is available for another device.');
           });
         }}>Revoke installation</button>}
       </div>)}

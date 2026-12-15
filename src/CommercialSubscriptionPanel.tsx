@@ -157,7 +157,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     if (!details) return;
     const amountMinor = rupeesToMinor(paymentAmount);
     const selected = details.obligations.find(item => item.installment === Number(installment));
-    const paidAtMs = Date.parse(paymentDate + 'T12:00:00+05:30');
+    const paidAtMs = Date.parse(paymentDate + 'T00:00:00+05:30');
     if (!selected || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > selected.outstandingMinor) throw Error('Enter a valid payment amount within the outstanding balance.');
     if (!Number.isFinite(paidAtMs) || paidAtMs > Date.now()) throw Error('Select a valid payment date that is not in the future.');
     if (!paymentReference.trim()) throw Error('Enter the payment reference or cash receipt number.');
@@ -269,7 +269,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <p>Active: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
       {devices.result.installations.length === 0 && <p>No registered installations.</p>}
       {devices.result.installations.map(d => <div className="commercial-subscription-device" key={d.installationKey}>
-        <p>{d.platform} · {date(d.registeredAtMs)} · {d.revoked ? 'Revoked' : 'Active'}</p>
+        <p>{d.platform} · {date(d.registeredAtMs)} · Ref {d.installationKey.slice(-6)} · {d.revoked ? 'Revoked' : 'Active'}</p>
         {!d.revoked && <button disabled={busy} onClick={() => {
           if (window.confirm('Revoke this installation? The old device will lose authorization at its next check, and its slot can be used by another device.')) void run(async () => {
             await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });

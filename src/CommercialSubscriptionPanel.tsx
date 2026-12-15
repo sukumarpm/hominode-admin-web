@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { call } from './firebase';
+import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
 import type { CommunityEntitlement } from './subscription';
 
 const capacities = {
@@ -285,5 +286,6 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       })}
       <button disabled={busy} onClick={() => setDevices(null)}>Close device list</button>
     </div>}
+    <SubscriptionPaymentSettings communityId={communityId} />
   </section>;
 }

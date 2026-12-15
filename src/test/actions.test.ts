@@ -840,26 +840,23 @@ describe('facility writes', () => {
             ? m.profile
             : records[path],
     }));
-    m.add.mockResolvedValue({ id: 'new-facility' });
+    m.call.mockResolvedValue({ amenityId: 'new-facility' });
     m.update.mockImplementation(async (path: string, fields: Data) => {
       records[path] = { ...records[path], ...fields };
     });
   });
 
   it('creates in the current community with normalized fields, defaults and current attribution', async () => {
-    await expect(createFacility(makeSession('admin'), input())).resolves.toEqual({
-      id: 'new-facility',
-    });
+    await expect(createFacility(makeSession('admin'), input())).resolves.toEqual('amenities/new-facility');
     expect(m.get.mock.calls.map(([path]) => path)).toEqual([
       'admins/admin-1',
       'communities/community-1',
       'buildings/tower-1',
     ]);
-    expect(m.add).toHaveBeenCalledExactlyOnceWith('amenities', {
+    expect(m.call).toHaveBeenCalledExactlyOnceWith('createFacility', {
       name: 'Function Hall',
       type: 'Hall',
       buildingId: 'tower-1',
-      buildingName: 'Tower A',
       description: 'Shared hall',
       iconName: 'meeting_room',
       imageUrl: 'https://example.com/hall.jpg',
@@ -869,18 +866,13 @@ describe('facility writes', () => {
       pricingMode: 'flat',
       pricePerDay: 150,
       communityId: 'community-1',
-      adminId: 'admin-1',
-      authorId: 'admin-1',
-      authorName: 'Current Admin',
       maxCapacity: 1,
       allowMultipleBookings: false,
       bookingDurations: ['1 hour'],
       hasSubscriptionPackages: false,
       subscriptionPackages: {},
-      createdAt: 'SERVER_TIMESTAMP',
-      updatedAt: 'SERVER_TIMESTAMP',
     });
-    expect(m.call).not.toHaveBeenCalled();
+    expect(m.add).not.toHaveBeenCalled();
   });
 
   it('ignores forged community, building name, metadata and advanced defaults on create', async () => {
@@ -898,18 +890,15 @@ describe('facility writes', () => {
       arbitrary: true,
     };
     await createFacility(makeSession('admin'), values);
-    expect(m.add.mock.calls[0][1]).toMatchObject({
+    expect(m.call.mock.calls[0][1]).toMatchObject({
       communityId: 'community-1',
-      buildingName: 'Tower A',
-      adminId: 'admin-1',
-      authorId: 'admin-1',
-      authorName: 'Current Admin',
       maxCapacity: 1,
       subscriptionPackages: {},
-      createdAt: 'SERVER_TIMESTAMP',
-      updatedAt: 'SERVER_TIMESTAMP',
     });
-    expect(m.add.mock.calls[0][1]).not.toHaveProperty('arbitrary');
+    for (const key of ['arbitrary', 'buildingName', 'adminId', 'authorId', 'authorName', 'createdAt', 'updatedAt']) {
+      expect(m.call.mock.calls[0][1]).not.toHaveProperty(key);
+    }
+    expect(m.add).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -919,6 +908,7 @@ describe('facility writes', () => {
   ])('rejects a missing or out-of-scope building (%j)', async (building, message) => {
     records['buildings/tower-1'] = building;
     await expect(createFacility(makeSession('admin'), input())).rejects.toThrow(message);
+    expect(m.call).not.toHaveBeenCalled();
     expect(m.add).not.toHaveBeenCalled();
   });
 
@@ -930,8 +920,8 @@ describe('facility writes', () => {
     delete values.iconName;
     delete values.imageUrl;
     await createFacility(makeSession('admin'), values);
-    expect(m.add.mock.calls[0][1]).toMatchObject({ buildingName: 'Legacy Tower', timeSlots: [] });
-    expect(m.add.mock.calls[0][1]).not.toHaveProperty('description');
+    expect(m.call.mock.calls[0][1]).toMatchObject({ buildingId: 'tower-1', timeSlots: [] });
+    expect(m.call.mock.calls[0][1]).not.toHaveProperty('description');
   });
 
   it('applies allowlisted partial edits while preserving ownership, metadata and advanced fields', async () => {
@@ -1072,7 +1062,7 @@ describe('facility writes', () => {
 
   it('writes zero price for free facilities on create and update', async () => {
     await createFacility(makeSession('admin'), { ...input(), isFree: true });
-    expect(m.add.mock.calls[0][1]).toMatchObject({ isFree: true, pricePerDay: 0 });
+    expect(m.call.mock.calls[0][1]).toMatchObject({ isFree: true, pricePerDay: 0 });
     await updateFacility(makeSession('admin'), 'facility-1', { isFree: true, pricePerDay: 999 });
     expect(m.update).toHaveBeenLastCalledWith('amenities/facility-1', {
       isFree: true,
@@ -1098,7 +1088,7 @@ describe('facility writes', () => {
       tenantPricePerDay: 150,
     });
 
-    expect(m.add.mock.calls[0][1]).toMatchObject({
+    expect(m.call.mock.calls[0][1]).toMatchObject({
       pricingMode: 'resident_type',
       isFree: false,
       pricePerDay: 0,
@@ -1144,6 +1134,7 @@ describe('facility writes', () => {
       }),
     ).rejects.toThrow('Owner price per day');
 
+    expect(m.call).not.toHaveBeenCalled();
     expect(m.add).not.toHaveBeenCalled();
   });
   it('resolves partial pricing edits and requires a valid price when making legacy facilities paid', async () => {

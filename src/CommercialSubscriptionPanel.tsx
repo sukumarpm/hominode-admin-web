@@ -26,7 +26,6 @@ type DeviceCounts = { admin: DeviceList; security: DeviceList };
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 const dateTime = (ms?: number | null) => ms == null ? 'Not recorded' : new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
-const todayIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 function rupeesToMinor(raw: string): number {
   const value = raw.trim();
   if (!/^\\d+(\\.\\d{1,2})?$/.test(value)) return NaN;
@@ -53,10 +52,6 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [values, setValues] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<{ role: 'admin' | 'security'; result: DeviceList } | null>(null);
   const [installment, setInstallment] = useState('1');
-  const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentDate, setPaymentDate] = useState(todayIndia());
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'bank_transfer' | 'cash'>('upi');
-  const [paymentReference, setPaymentReference] = useState('');
   const [renewalDiscount, setRenewalDiscount] = useState('0');
   const [renewalSchedule, setRenewalSchedule] = useState<'yearly' | 'half-yearly'>('yearly');
 

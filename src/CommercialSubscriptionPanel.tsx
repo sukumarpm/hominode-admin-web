@@ -215,6 +215,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
         <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security devices</button>
       </div>
+      {details?.planId !== 'promotional' && <>
       <h4>Subscription payments</h4>
       {detailsLoading && <p role="status">Loading payment details…</p>}
       {details && <>

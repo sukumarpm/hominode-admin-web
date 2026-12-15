@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { call } from './firebase';
 import type { CommunityEntitlement } from './subscription';
 
@@ -11,14 +11,34 @@ const capacities = {
   maxAdminMobileDevices: 'Admin Mobile installations',
   maxSecurityMobileDevices: 'Security Mobile installations',
 };
-type Device = { installationKey: string; platform: string; registeredBy: string; registeredAtMs: number | null; revoked: boolean };
+type Device = { installationKey: string; platform: string; registeredAtMs: number | null; revoked: boolean };
 type DeviceList = { used: number; limit: number | null; installations: Device[] };
+type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
+type CommercialDetails = {
+  communityId: string; planId: string; status: string; contractStartsAtMs: number; contractEndsAtMs: number;
+  price: { totalMinor: number; discountBps: number; paymentSchedule: string };
+  obligations: Obligation[];
+  renewal: null | { state: string; discountBps: number; paymentSchedule: string; contract: { startsAtMs: number; endsAtMs: number; price: { totalMinor: number } } | null };
+};
 type Subscription = CommunityEntitlement & { contractEndsAtMs?: number | null };
+type DeviceCounts = { admin: DeviceList; security: DeviceList };
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
+const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
+const todayIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+function rupeesToMinor(raw: string): number {
+  const value = raw.trim();
+  if (!/^\\d+(\\.\\d{1,2})?$/.test(value)) return NaN;
+  const [whole, fraction = ''] = value.split('.');
+  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(minor) ? minor : NaN;
+}
 
 export function CommercialSubscriptionPanel({ communityId }: { communityId: string }) {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [details, setDetails] = useState<CommercialDetails | null>(null);
+  const [deviceCounts, setDeviceCounts] = useState<DeviceCounts | null>(null);
   const [loading, setLoading] = useState(true);
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -28,19 +48,62 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [schedule, setSchedule] = useState('yearly');
   const [discount, setDiscount] = useState('0');
   const [values, setValues] = useState<Record<string, string>>({});
-  const [devices, setDevices] = useState<{ role: string; result: DeviceList } | null>(null);
+  const [devices, setDevices] = useState<{ role: 'admin' | 'security'; result: DeviceList } | null>(null);
+  const [installment, setInstallment] = useState('1');
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentDate, setPaymentDate] = useState(todayIndia());
+  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'bank_transfer' | 'cash'>('upi');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [renewalDiscount, setRenewalDiscount] = useState('0');
+  const [renewalSchedule, setRenewalSchedule] = useState<'yearly' | 'half-yearly'>('yearly');
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     setEditing(false);
     setDevices(null);
+    setDetails(null);
+    setDeviceCounts(null);
     void call<Subscription | null>('getCommunitySubscription', { communityId })
       .then(result => { if (active) setSubscription(result); })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load subscription.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [communityId, revision]);
+
+  useEffect(() => {
+    if (subscription?.schemaVersion !== 2) return;
+    let active = true;
+    setDetailsLoading(true);
+    void call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId })
+      .then(result => {
+        if (!active) return;
+        setDetails(result);
+        if (result.renewal) {
+          setRenewalDiscount(String(result.renewal.discountBps / 100));
+          setRenewalSchedule(result.renewal.paymentSchedule === 'half-yearly' ? 'half-yearly' : 'yearly');
+        } else {
+          setRenewalDiscount(String(result.price.discountBps / 100));
+          setRenewalSchedule(result.price.paymentSchedule === 'half-yearly' ? 'half-yearly' : 'yearly');
+        }
+      })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load payment details.'); })
+      .finally(() => { if (active) setDetailsLoading(false); });
+    return () => { active = false; };
+  }, [communityId, revision, subscription?.schemaVersion]);
+
+  useEffect(() => {
+    if (subscription?.schemaVersion !== 2) return;
+    let active = true;
+    void Promise.all([
+      call<DeviceList>('listMobileInstallations', { communityId, role: 'admin' }),
+      call<DeviceList>('listMobileInstallations', { communityId, role: 'security' }),
+    ]).then(([admin, security]) => { if (active) setDeviceCounts({ admin, security }); })
+      .catch(() => { if (active) setDeviceCounts(null); });
+    return () => { active = false; };
+  }, [communityId, revision, subscription?.schemaVersion]);
+
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
     try { await action(); }
@@ -61,7 +124,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       if (raw === 'unlimited') overrides[key] = null;
       else {
         const value = Number(raw);
-        if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 0) throw Error('Invalid capacity: ' + capacities[key as keyof typeof capacities]);
+        if (!/^\\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 0) throw Error('Invalid capacity: ' + capacities[key as keyof typeof capacities]);
         overrides[key] = value;
       }
     }
@@ -69,18 +132,59 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       await call('updateCommercialCapacity', { communityId, capacityOverrides: overrides });
     } else {
       const percent = Number(discount);
-      if (plan !== 'promotional' && (!/^\d+(\.\d{1,2})?$/.test(discount.trim()) || percent < 0 || percent > 100)) throw Error('Enter a discount from 0 to 100, up to two decimal places.');
+      if (plan !== 'promotional' && (!/^\\d+(\\.\\d{1,2})?$/.test(discount.trim()) || percent < 0 || percent > 100)) throw Error('Enter a discount from 0 to 100, up to two decimal places.');
       await call('assignCommercialSubscription', { communityId, planId: plan, startsAtMs: Date.now(), capacityOverrides: overrides, discountBps: plan === 'promotional' ? 0 : Math.round(percent * 100), paymentSchedule: plan === 'promotional' ? 'none' : schedule });
     }
     setMessage('Subscription updated.');
     setRevision(n => n + 1);
   }
-  async function loadDevices(role: string) {
+  async function loadDevices(role: 'admin' | 'security') {
     const result = await call<DeviceList>('listMobileInstallations', { communityId, role });
     setDevices({ role, result });
+    setDeviceCounts(current => current ? { ...current, [role]: result } : current);
   }
+  async function refreshDetails() {
+    const result = await call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId });
+    setDetails(result);
+  }
+  async function recordPayment(event: FormEvent) {
+    event.preventDefault();
+    if (!details) return;
+    const amountMinor = rupeesToMinor(paymentAmount);
+    const selected = details.obligations.find(item => item.installment === Number(installment));
+    const paidAtMs = Date.parse(paymentDate + 'T12:00:00+05:30');
+    if (!selected || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > selected.outstandingMinor) throw Error('Enter a valid payment amount within the outstanding balance.');
+    if (!Number.isFinite(paidAtMs) || paidAtMs > Date.now()) throw Error('Select a valid payment date that is not in the future.');
+    if (!paymentReference.trim()) throw Error('Enter the payment reference or cash receipt number.');
+    await call('recordCommercialSubscriptionPayment', {
+      communityId, contractStartsAtMs: details.contractStartsAtMs, installment: Number(installment),
+      amountMinor, paidAtMs, method: paymentMethod, reference: paymentReference.trim(),
+    });
+    setPaymentAmount('');
+    setPaymentReference('');
+    await refreshDetails();
+    setMessage('Subscription payment recorded and verified.');
+  }
+  async function renew(event: FormEvent) {
+    event.preventDefault();
+    if (!details) return;
+    const percent = Number(renewalDiscount);
+    if (!/^\\d+(\\.\\d{1,2})?$/.test(renewalDiscount.trim()) || percent < 0 || percent > 100) throw Error('Enter a renewal discount from 0 to 100.');
+    if (details.obligations.some(item => item.outstandingMinor > 0)) throw Error('Settle all current contract obligations before renewal.');
+    await call('renewCommercialSubscription', {
+      communityId, contractStartsAtMs: details.contractStartsAtMs,
+      discountBps: Math.round(percent * 100), paymentSchedule: renewalSchedule,
+    });
+    setRevision(n => n + 1);
+    setMessage(Date.now() < details.contractEndsAtMs ? 'Renewal prepared. It will activate when the current contract expires.' : 'Renewal activated.');
+  }
+
   if (loading) return <section><h3>Subscription</h3><p>Loading…</p></section>;
   const commercial = subscription?.schemaVersion === 2;
+  const outstanding = details?.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0) ?? 0;
+  const renewalReady = !!details && details.obligations.every(item => item.outstandingMinor === 0);
+  const renewalPrepared = details?.renewal?.state === 'prepared';
+  const expired = !!details && Date.now() >= details.contractEndsAtMs;
   return <section className="commercial-subscription-panel">
     <div className="commercial-subscription-heading">
       <h3>Subscription</h3>
@@ -97,17 +201,56 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <div className="commercial-subscription-heading"><h4>Capacity limits</h4><button disabled={busy} onClick={beginEdit}>Edit capacity limits</button></div>
       <dl className="commercial-subscription-limits">{Object.entries(capacities).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.prototype.hasOwnProperty.call(subscription.limits, key) ? String(subscription.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
       <dl className="commercial-subscription-limits"><div><dt>New bills</dt><dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd></div><div><dt>Paid bookings</dt><dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd></div></dl>
-      <h4>Mobile installations</h4>
-      <div className="button-row">
-        <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin Mobile installations</button>
-        <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security Mobile installations</button>
+      <h4>Mobile app installations</h4>
+      <div className="commercial-subscription-limits">
+        <div><dt>Admin app installations</dt><dd>{deviceCounts ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited') : 'Loading'}</dd></div>
+        <div><dt>Security app installations</dt><dd>{deviceCounts ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited') : 'Loading'}</dd></div>
       </div>
+      <div className="button-row">
+        <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
+        <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security devices</button>
+      </div>
+      <h4>Subscription payments</h4>
+      {detailsLoading && <p role="status">Loading payment details…</p>}
+      {details && <>
+        <p>Total contract amount: <strong>{money(details.price.totalMinor)}</strong> · Outstanding: <strong>{money(outstanding)}</strong></p>
+        <dl className="commercial-subscription-limits">
+          {details.obligations.map(item => <div key={item.installment}>
+            <dt>Installment {item.installment} · {item.paymentStatus.replaceAll('_', ' ')}</dt>
+            <dd>{money(item.verifiedPaidMinor)} paid / {money(item.amountMinor)} · {money(item.outstandingMinor)} due · Due {date(item.dueAtMs)}</dd>
+          </div>)}
+        </dl>
+        {details.obligations.some(item => item.outstandingMinor > 0) && <form className="commercial-subscription-editor" onSubmit={event => void run(() => recordPayment(event))}>
+          <h4>Record payment</h4>
+          <label>Installment
+            <select value={installment} onChange={e => setInstallment(e.target.value)}>
+              {details.obligations.filter(item => item.outstandingMinor > 0).map(item => <option key={item.installment} value={item.installment}>Installment {item.installment} — {money(item.outstandingMinor)} outstanding</option>)}
+            </select>
+          </label>
+          <label>Amount received (₹)<input required inputMode="decimal" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label>
+          <label>Payment date<input required type="date" max={todayIndia()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
+          <label>Payment method<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as typeof paymentMethod)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
+          <label>Transaction reference / cash receipt number<input required value={paymentReference} onChange={e => setPaymentReference(e.target.value)} /></label>
+          <button className="primary" disabled={busy || detailsLoading}>Record and verify payment</button>
+        </form>}
+        {details.obligations.every(item => item.outstandingMinor === 0) && <p>All current contract installments are paid.</p>}
+        <h4>Renewal</h4>
+        {renewalPrepared && <p>Renewal prepared for {date(details.renewal?.contract?.startsAtMs)}. {expired ? 'The current contract has expired; activate the prepared renewal below.' : 'It will become active at expiry.'}</p>}
+        {!renewalReady && <p>Settle all outstanding installments before preparing or activating renewal.</p>}
+        <form className="commercial-subscription-editor" onSubmit={event => void run(() => renew(event))}>
+          <label>Renewal discount (%)<input required inputMode="decimal" value={renewalDiscount} disabled={!!renewalPrepared} onChange={e => setRenewalDiscount(e.target.value)} /></label>
+          <label>Renewal payment schedule<select value={renewalSchedule} disabled={!!renewalPrepared} onChange={e => setRenewalSchedule(e.target.value as typeof renewalSchedule)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label>
+          <button className="primary" disabled={busy || detailsLoading || !renewalReady}>
+            {renewalPrepared && expired ? 'Activate prepared renewal' : renewalPrepared ? 'Check renewal status' : 'Prepare renewal'}
+          </button>
+        </form>
+      </>}
     </>}
     {!subscription && !error && <><p>No subscription assigned. Commercial activation is currently disabled.</p><button disabled={busy} onClick={beginEdit}>Prepare commercial allocation</button></>}
     {editing && <div className="commercial-subscription-editor">
       {!commercial && <>
         <label>Plan <select value={plan} onChange={e => setPlan(e.target.value)}><option value="promotional">Promotional</option><option value="essential">Essential</option><option value="premium">Premium</option></select></label>
-        {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} onChange={e => setSchedule(e.target.value)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%) <input value={discount} onChange={e => setDiscount(e.target.value)} /></label></>}
+        {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} onChange={e => setSchedule(e.target.value)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%)<input value={discount} onChange={e => setDiscount(e.target.value)} /></label></>}
       </>}
       <p>Blank uses plan default. Enter a whole number or unlimited. Lower limits do not delete existing records.</p>
       <div className="commercial-subscription-inputs">{Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}</div>
@@ -115,19 +258,18 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <button disabled={busy} onClick={() => setEditing(false)}>Cancel</button></div>
     </div>}
     {devices && <div className="commercial-subscription-editor">
-      <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} Mobile installations</h4>
-      <p>Used: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
+      <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} app installations</h4>
+      <p>Active: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
       {devices.result.installations.length === 0 && <p>No registered installations.</p>}
       {devices.result.installations.map(d => <div className="commercial-subscription-device" key={d.installationKey}>
-        <p>{d.platform} — {d.revoked ? 'Revoked' : 'Active'} · {date(d.registeredAtMs)} · {d.registeredBy}</p>
-        <small style={{ overflowWrap: 'anywhere' }}>{d.installationKey}</small>
+        <p>{d.platform} · {date(d.registeredAtMs)} · {d.revoked ? 'Revoked' : 'Active'}</p>
         {!d.revoked && <button disabled={busy} onClick={() => {
-          if (window.confirm('Revoke this installation? It will be denied at its next authorization check.')) void run(async () => {
+          if (window.confirm('Revoke this installation? The old device will lose authorization at its next check, and its slot can be used by another device.')) void run(async () => {
             await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });
             await loadDevices(devices.role);
-            setMessage('Installation revoked.');
+            setMessage('Installation revoked. The slot is available for another device.');
           });
-        }}>Revoke</button>}
+        }}>Revoke installation</button>}
       </div>)}
       <button disabled={busy} onClick={() => setDevices(null)}>Close device list</button>
     </div>}

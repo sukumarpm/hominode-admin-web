@@ -61,6 +61,7 @@ describe('Admin Web Billing V2 financial-report action contract', () => {
     expect(invokeCall).toHaveBeenCalledWith('getBillingV2FinancialReport', {
       communityId: 'community-1',
       billingPeriod: '2026-10',
+      includeFacilityRefunds: true,
     });
   });
 
@@ -290,7 +291,7 @@ describe('Admin Web detailed resident financial report action', () => {
       resolveAuthority: async () => resolvedAuthority(session), invokeCall,
     });
     expect(invokeCall).toHaveBeenCalledWith('getAdminBillingV2DetailedReport', {
-      communityId: 'community-1', fromMs: 100, toMs: 200,
+      communityId: 'community-1', fromMs: 100, toMs: 200, includeFacilityRefunds: true,
     });
     expect(result.totals.billedMinor).toBe(0);
   });

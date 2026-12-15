@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { call } from './firebase';
+import { call, firebase } from './firebase';
+import { getDownloadURL, ref } from 'firebase/storage';
 
 type Submission = {
   submissionId: string; communityId: string; installment: number; amountMinor: number;
@@ -16,12 +17,19 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
 
   async function refresh() {
     setLoading(true); setError('');
     try {
       const rows = await call<Submission[]>('listCommercialSubscriptionPaymentSubmissions', { communityId });
-      setItems(rows.sort((a, b) => (b.paidAtMs || 0) - (a.paidAtMs || 0)));
+      const sorted = rows.sort((a, b) => (b.paidAtMs || 0) - (a.paidAtMs || 0));
+      setItems(sorted);
+      const urls: Record<string, string> = {};
+      await Promise.all(sorted.filter(item => item.proofStoragePath).map(async item => {
+        try { urls[item.submissionId] = await getDownloadURL(ref(firebase().storage, item.proofStoragePath!)); } catch { /* Keep inaccessible proof private. */ }
+      }));
+      setProofUrls(urls);
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment submissions could not be loaded.'); }
     finally { setLoading(false); }
   }
@@ -59,7 +67,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
         <p><strong>{money(item.amountMinor)}</strong> · Installment {item.installment} · {item.method === 'upi' ? 'UPI' : 'Bank transfer'} · Paid {date(item.paidAtMs)}</p>
         <p>Community {item.communityId} · Status: {item.status}</p>
         {item.reference && <p>Reference: {item.reference}</p>}
-        {item.proofStoragePath && <p>Proof uploaded: {item.proofStoragePath}</p>}
+        {item.proofStoragePath && <p>Payment proof: {proofUrls[item.submissionId] ? <a href={proofUrls[item.submissionId]} target="_blank" rel="noreferrer">View uploaded proof</a> : 'Loading or unavailable'}</p>}
         {item.status === 'pending' && <div className="button-row">
           <button className="primary" disabled={!!busy} onClick={() => void review(item, 'approve')}>Approve &amp; generate receipt</button>
           <button disabled={!!busy} onClick={() => void review(item, 'reject')}>Reject</button>

@@ -310,24 +310,6 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     const result = await call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId });
     setDetails(result);
   }
-  async function recordPayment(event: FormEvent) {
-    event.preventDefault();
-    if (!details) return;
-    const amountMinor = rupeesToMinor(paymentAmount);
-    const selected = details.obligations.find(item => item.installment === Number(installment));
-    const paidAtMs = Date.parse(paymentDate + 'T00:00:00+05:30');
-    if (!selected || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > selected.outstandingMinor) throw Error('Enter a valid payment amount within the outstanding balance.');
-    if (!Number.isFinite(paidAtMs) || paidAtMs > Date.now()) throw Error('Select a valid payment date that is not in the future.');
-    if (!paymentReference.trim()) throw Error('Enter the payment reference or cash receipt number.');
-    await call('recordCommercialSubscriptionPayment', {
-      communityId, contractStartsAtMs: details.contractStartsAtMs, installment: Number(installment),
-      amountMinor, paidAtMs, method: paymentMethod, reference: paymentReference.trim(),
-    });
-    setPaymentAmount('');
-    setPaymentReference('');
-    await refreshDetails();
-    setMessage('Subscription payment recorded and verified.');
-  }
   async function renew(event: FormEvent) {
     event.preventDefault();
     if (!details) return;

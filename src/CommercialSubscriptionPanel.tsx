@@ -37,6 +37,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [details, setDetails] = useState<CommercialDetails | null>(null);
   const [deviceCounts, setDeviceCounts] = useState<DeviceCounts | null>(null);
+  const [deviceCountsLoading, setDeviceCountsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,6 +81,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       .then(result => {
         if (!active) return;
         setDetails(result);
+        const firstOutstanding = result.obligations.find(item => item.outstandingMinor > 0);
+        setInstallment(String(firstOutstanding?.installment ?? 1));
         if (result.renewal) {
           setRenewalDiscount(String(result.renewal.discountBps / 100));
           setRenewalSchedule(result.renewal.paymentSchedule === 'half-yearly' ? 'half-yearly' : 'yearly');
@@ -96,11 +99,13 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   useEffect(() => {
     if (subscription?.schemaVersion !== 2) return;
     let active = true;
+    setDeviceCountsLoading(true);
     void Promise.all([
       call<DeviceList>('listMobileInstallations', { communityId, role: 'admin' }),
       call<DeviceList>('listMobileInstallations', { communityId, role: 'security' }),
     ]).then(([admin, security]) => { if (active) setDeviceCounts({ admin, security }); })
-      .catch(() => { if (active) setDeviceCounts(null); });
+      .catch(() => { if (active) setDeviceCounts(null); })
+      .finally(() => { if (active) setDeviceCountsLoading(false); });
     return () => { active = false; };
   }, [communityId, revision, subscription?.schemaVersion]);
 
@@ -203,8 +208,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <dl className="commercial-subscription-limits"><div><dt>New bills</dt><dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd></div><div><dt>Paid bookings</dt><dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd></div></dl>
       <h4>Mobile app installations</h4>
       <div className="commercial-subscription-limits">
-        <div><dt>Admin app installations</dt><dd>{deviceCounts ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited') : 'Loading'}</dd></div>
-        <div><dt>Security app installations</dt><dd>{deviceCounts ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited') : 'Loading'}</dd></div>
+        <div><dt>Admin app installations</dt><dd>{deviceCounts ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
+        <div><dt>Security app installations</dt><dd>{deviceCounts ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
       </div>
       <div className="button-row">
         <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
@@ -245,6 +250,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
           </button>
         </form>
       </>}
+        </>}
     </>}
     {!subscription && !error && <><p>No subscription assigned. Commercial activation is currently disabled.</p><button disabled={busy} onClick={beginEdit}>Prepare commercial allocation</button></>}
     {editing && <div className="commercial-subscription-editor">

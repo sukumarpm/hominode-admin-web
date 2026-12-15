@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { call } from './firebase';
-import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';\nimport { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
+import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
+import { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
 import type { CommunityEntitlement } from './subscription';
 
 const capacities = {
@@ -151,7 +152,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   }
 import { useEffect, useState, type FormEvent } from 'react';
 import { call } from './firebase';
-import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';\nimport { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
+import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
+import { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
 import type { CommunityEntitlement } from './subscription';
 
 const capacities = {
@@ -177,7 +179,6 @@ type DeviceCounts = { admin: DeviceList; security: DeviceList };
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 const dateTime = (ms?: number | null) => ms == null ? 'Not recorded' : new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
-const todayIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 function rupeesToMinor(raw: string): number {
   const value = raw.trim();
   if (!/^\\d+(\\.\\d{1,2})?$/.test(value)) return NaN;
@@ -204,10 +205,6 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [values, setValues] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<{ role: 'admin' | 'security'; result: DeviceList } | null>(null);
   const [installment, setInstallment] = useState('1');
-  const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentDate, setPaymentDate] = useState(todayIndia());
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'bank_transfer' | 'cash'>('upi');
-  const [paymentReference, setPaymentReference] = useState('');
   const [renewalDiscount, setRenewalDiscount] = useState('0');
   const [renewalSchedule, setRenewalSchedule] = useState<'yearly' | 'half-yearly'>('yearly');
 
@@ -362,7 +359,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
             <dd>{money(item.verifiedPaidMinor)} paid / {money(item.amountMinor)} · {money(item.outstandingMinor)} due · Due {date(item.dueAtMs)}</dd>
           </div>)}
         </dl>
-        {details.obligations.some(item => item.outstandingMinor > 0) && <p>Community Admin payment submissions are reviewed by a Super Admin before the balance changes.</p>}\n        {details.obligations.every(item => item.outstandingMinor === 0) && <p>All current contract installments are paid.</p>}
+        {details.obligations.some(item => item.outstandingMinor > 0) && <p>Community Admin payment submissions are reviewed by a Super Admin before the balance changes.</p>}
+        {details.obligations.every(item => item.outstandingMinor === 0) && <p>All current contract installments are paid.</p>}
         <h4>Renewal</h4>
         {renewalPrepared && <p>Renewal prepared for {date(details.renewal?.contract?.startsAtMs)}. {expired ? 'The current contract has expired; activate the prepared renewal below.' : 'It will become active at expiry.'}</p>}
         {!renewalReady && <p>Settle all outstanding installments before preparing or activating renewal.</p>}
@@ -406,6 +404,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       })}
       <button disabled={busy} onClick={() => setDevices(null)}>Close device list</button>
     </div>}
-    <SubscriptionPaymentReview communityId={communityId} />\n    <SubscriptionPaymentSettings communityId={communityId} />
+    <SubscriptionPaymentReview communityId={communityId} />
+    <SubscriptionPaymentSettings communityId={communityId} />
   </section>;
 }

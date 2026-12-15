@@ -269,7 +269,7 @@ describe('ReportsPage Billing V2 financial report', () => {
 
       pdfMocks.create.mockRejectedValueOnce(new Error('synthetic failure'));
       fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('PDF generation failed');
+      expect(await screen.findByText(/PDF generation failed/)).toHaveAttribute('role', 'alert');
       pdfMocks.create.mockResolvedValueOnce({ blob: new Blob(['retry'], { type: 'application/pdf' }), pageCount: 1 });
       fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }));
       await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
@@ -432,7 +432,7 @@ describe('ReportsPage Billing V2 financial report', () => {
       screen.getByText('Billing, collections and payment insights for your community.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Total billed')).toBeInTheDocument();
-    expect(screen.getByText('Collections received')).toBeInTheDocument();
+    expect(screen.getByText('Gross collections')).toBeInTheDocument();
     expect(screen.getByText('Outstanding')).toBeInTheDocument();
     expect(screen.getByText('Available credit')).toBeInTheDocument();
     expect(await screen.findByText('₹1,234.56')).toBeInTheDocument();
@@ -523,7 +523,7 @@ describe('ReportsPage Billing V2 financial report', () => {
     await waitFor(() =>
       expect(reportActions.getReport).toHaveBeenLastCalledWith(session, '2026-09'),
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Loading financial report');
+    expect(screen.getByText('Loading financial report…').closest('[role="status"]')).toBeInTheDocument();
     expect(screen.queryByText('₹1,234.56')).not.toBeInTheDocument();
     await act(async () => pendingNext.resolve(financialReport(session.community!.id, '2026-09')));
     expect(await screen.findByText('₹1,234.56')).toBeInTheDocument();
@@ -540,7 +540,7 @@ describe('ReportsPage Billing V2 financial report', () => {
 
     fireEvent.change(screen.getByLabelText('Billing period'), { target: { value: '2026-09' } });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Financial report is unavailable.');
+    expect((await screen.findByText('Financial report is unavailable. Please try again later.')).closest('[role="alert"]')).toBeInTheDocument();
     expect(screen.queryByText('₹1,234.56')).not.toBeInTheDocument();
     expect(screen.queryByText('₹0.00')).not.toBeInTheDocument();
     expect(screen.queryByText('private backend details')).not.toBeInTheDocument();
@@ -585,7 +585,7 @@ describe('ReportsPage Billing V2 financial report', () => {
     expect(csv).toContain(currentLocalMonth());
     expect(csv).toContain('2026-10-03T04:05:06.000Z');
     expect(csv).toContain('"total billed minor","123456"');
-    expect(csv).toContain('"collections received minor","51234"');
+    expect(csv).toContain('"gross collections minor","51234"');
     expect(csv).toContain('"bank transfer amount minor","30000"');
     expect(csv).toContain('"total available resident credit minor","98765"');
     expect(csv).not.toContain('resident statement');
@@ -685,7 +685,7 @@ describe('ReportsPage Billing V2 financial report', () => {
         currentLocalMonth(),
       ),
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Loading financial report');
+    expect(screen.getByText('Loading financial report…').closest('[role="status"]')).toBeInTheDocument();
     expect(screen.queryByText('₹1,234.56')).not.toBeInTheDocument();
     await act(async () =>
       nextRequest.resolve(financialReport(otherCommunityId, currentLocalMonth())),

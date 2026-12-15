@@ -11,7 +11,7 @@ const capacities = {
   maxAdminMobileDevices: 'Admin Mobile installations',
   maxSecurityMobileDevices: 'Security Mobile installations',
 };
-type Device = { installationKey: string; platform: string; registeredAtMs: number | null; revoked: boolean };
+type Device = { installationKey: string; platform: string; registeredAtMs: number | null; lastActiveAtMs: number | null; status?: 'Active' | 'Inactive' | 'Revoked'; revoked: boolean };
 type DeviceList = { used: number; limit: number | null; installations: Device[] };
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
 type CommercialDetails = {
@@ -23,6 +23,7 @@ type CommercialDetails = {
 type Subscription = CommunityEntitlement & { contractEndsAtMs?: number | null };
 type DeviceCounts = { admin: DeviceList; security: DeviceList };
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
+const dateTime = (ms?: number | null) => ms == null ? 'Not recorded' : new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
 const todayIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 function rupeesToMinor(raw: string): number {
@@ -269,16 +270,19 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} app installations</h4>
       <p>Active: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
       {devices.result.installations.length === 0 && <p>No registered installations.</p>}
-      {devices.result.installations.map(d => <div className="commercial-subscription-device" key={d.installationKey}>
-        <p>{d.platform} · {date(d.registeredAtMs)} · Ref {d.installationKey.slice(-6)} · {d.revoked ? 'Revoked' : 'Active'}</p>
-        {!d.revoked && <button disabled={busy} onClick={() => {
-          if (window.confirm('Revoke this installation? Its slot will be freed for another device. Access blocking on the old device takes effect when strict device enforcement is active.')) void run(async () => {
-            await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });
-            await loadDevices(devices.role);
-            setMessage('Installation revoked. Its slot is available for another device.');
-          });
-        }}>Revoke installation</button>}
-      </div>)}
+      {devices.result.installations.map(d => {
+        const deviceStatus = d.status ?? (d.revoked ? 'Revoked' : 'Active');
+        return <div className="commercial-subscription-device" key={d.installationKey}>
+          <p>{d.platform || 'Platform unavailable'} · Registered {dateTime(d.registeredAtMs)} · Last login {dateTime(d.lastActiveAtMs)} · Status: {deviceStatus} · Ref {d.installationKey.slice(-6)}</p>
+          {deviceStatus !== 'Revoked' && <button disabled={busy} onClick={() => {
+            if (window.confirm('Revoke this installation? Its slot will be freed. The device will be denied at its next backend authorization check.')) void run(async () => {
+              await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });
+              await loadDevices(devices.role);
+              setMessage('Installation revoked. Its slot is available for another device.');
+            });
+          }}>Revoke installation</button>}
+        </div>;
+      })}
       <button disabled={busy} onClick={() => setDevices(null)}>Close device list</button>
     </div>}
   </section>;

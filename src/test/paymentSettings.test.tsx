@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommunityPaymentSettings } from '../CommunityPaymentSettings';
@@ -67,6 +68,7 @@ function renderSettingsPage(session: Session) {
     <AuthContext value={authState(session)}>
       <ProfilePage settings />
     </AuthContext>,
+    { wrapper: MemoryRouter },
   );
 }
 

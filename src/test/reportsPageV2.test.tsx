@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BillingV2FinancialReport, DetailedFinancialReport } from '../actions';
@@ -83,6 +84,7 @@ function renderReports(session: Session) {
     <AuthContext value={authState(session)}>
       <ReportsPage />
     </AuthContext>,
+    { wrapper: MemoryRouter },
   );
 }
 

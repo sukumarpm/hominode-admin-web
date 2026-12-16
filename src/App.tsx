@@ -132,7 +132,7 @@ function PlatformGuard() {
 function OperationsGuard() {
   const { session } = useAuth();
   return session?.role === 'superAdmin' ? (
-    <Boundary message="Platform accounts cannot access operational community data." />
+    <Navigate to="/dashboard" replace />
   ) : (
     <Outlet />
   );

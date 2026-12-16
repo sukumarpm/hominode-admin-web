@@ -14,6 +14,7 @@ import { APP_ROLE } from './role';
 import { useAuth } from './session';
 import { Shell } from './Shell';
 import { SosPage } from './SosPage';
+import { AdminSubscriptionPage } from './AdminSubscriptionPage';
 import { SubscriptionPricingPage } from './SubscriptionPricingPage';
 import { canUseFeature } from './subscription';
 import { SubscriptionProvider, useSubscription } from './subscriptionContext';
@@ -256,6 +257,7 @@ export function App() {
             <Route path="super-admin/*" element={<LegacyAdmin />} />
             <Route path="login" element={<Navigate to="/dashboard" replace />} />
             <Route element={<OperationsGuard />}>
+              <Route path="subscription" element={<AdminSubscriptionPage />} />
               {Object.entries(adminModules)
                 .filter(([path]) => !['events', 'bookings', 'notifications', 'parking'].includes(path))
                 .map(([path, module]) => (

@@ -76,17 +76,17 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
       <fieldset>
         <legend>UPI</legend>
         <label><input type="checkbox" checked={config.upi.enabled} onChange={e => update('upi', { enabled: e.target.checked })} /> Enable UPI</label>
-        <label>UPI ID<input value={config.upi.vpa} onChange={e => update('upi', { vpa: e.target.value })} /></label>
-        <label>Payee name<input value={config.upi.payeeName} onChange={e => update('upi', { payeeName: e.target.value })} /></label>
+        <label>UPI ID<input disabled={!config.upi.enabled} value={config.upi.vpa} onChange={e => update('upi', { vpa: e.target.value })} /></label>
+        <label>Payee name<input disabled={!config.upi.enabled} value={config.upi.payeeName} onChange={e => update('upi', { payeeName: e.target.value })} /></label>
       </fieldset>
       <fieldset>
         <legend>Bank transfer</legend>
         <label><input type="checkbox" checked={config.bank.enabled} onChange={e => update('bank', { enabled: e.target.checked })} /> Enable bank transfer</label>
-        <label>Account holder name<input value={config.bank.accountHolderName} onChange={e => update('bank', { accountHolderName: e.target.value })} /></label>
-        <label>Bank name<input value={config.bank.bankName} onChange={e => update('bank', { bankName: e.target.value })} /></label>
-        <label>Account number<input autoComplete="off" value={config.bank.accountNumber} onChange={e => update('bank', { accountNumber: e.target.value })} /></label>
-        <label>IFSC code<input autoCapitalize="characters" value={config.bank.ifsc} onChange={e => update('bank', { ifsc: e.target.value.toUpperCase() })} /></label>
-        <label>Branch name<input value={config.bank.branchName} onChange={e => update('bank', { branchName: e.target.value })} /></label>
+        <label>Account holder name<input disabled={!config.bank.enabled} value={config.bank.accountHolderName} onChange={e => update('bank', { accountHolderName: e.target.value })} /></label>
+        <label>Bank name<input disabled={!config.bank.enabled} value={config.bank.bankName} onChange={e => update('bank', { bankName: e.target.value })} /></label>
+        <label>Account number<input disabled={!config.bank.enabled} autoComplete="off" value={config.bank.accountNumber} onChange={e => update('bank', { accountNumber: e.target.value })} /></label>
+        <label>IFSC code<input disabled={!config.bank.enabled} autoCapitalize="characters" value={config.bank.ifsc} onChange={e => update('bank', { ifsc: e.target.value.toUpperCase() })} /></label>
+        <label>Branch name<input disabled={!config.bank.enabled} value={config.bank.branchName} onChange={e => update('bank', { branchName: e.target.value })} /></label>
       </fieldset>
       {!config.upi.enabled && !config.bank.enabled && <p role="status" style={{ color: '#a16207' }}>No payment methods enabled. Saving will disable subscription payments for every community.</p>}
       </fieldset>

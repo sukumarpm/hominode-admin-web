@@ -14,16 +14,18 @@ const empty: Config = {
 export function SubscriptionPaymentSettings({ communityId }: { communityId: string }) {
   const [config, setConfig] = useState<Config>(empty);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setLoading(true); setLoaded(false); setError(''); setMessage('');
     void call<Partial<Config>>('getSubscriptionPaymentConfig', { communityId })
       .then(result => {
         if (!active) return;
+        setLoaded(true);
         setConfig({
           upi: { ...empty.upi, ...(result.upi ?? {}) },
           bank: { ...empty.bank, ...(result.bank ?? {}) },
@@ -35,14 +37,27 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
   }, [communityId]);
 
   function update<K extends keyof Config>(key: K, value: Partial<Config[K]>) {
+    setError(''); setMessage('');
     setConfig(current => ({ ...current, [key]: { ...current[key], ...value } }));
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    setBusy(true); setError(''); setMessage('');
+    setError(''); setMessage('');
+    if (!loaded || busy) return;
+    if (config.upi.enabled && (!/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(config.upi.vpa.trim()) || !config.upi.payeeName.trim())) {
+      setError('Enter a valid UPI ID and payee name.'); return;
+    }
+    if (config.bank.enabled && (!config.bank.accountHolderName.trim() || !config.bank.bankName.trim() ||
+        !/^[A-Z0-9]{6,40}$/.test(config.bank.accountNumber.trim()) || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(config.bank.ifsc.trim()))) {
+      setError('Enter valid bank account holder, bank, account number and IFSC details.'); return;
+    }
+    if (!config.upi.enabled && !config.bank.enabled &&
+        !window.confirm('Disable all Hominode subscription payment methods for every community?')) return;
+    setBusy(true);
     try {
-      await call('updateSubscriptionPaymentConfig', { config });
+      const result = await call<{ saved: boolean }>('updateSubscriptionPaymentConfig', { config });
+      if (result?.saved !== true) throw Error('Save could not be confirmed. Refresh and check the saved details.');
       setMessage('Subscription payment details saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Payment details could not be saved.');
@@ -55,9 +70,9 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
   return <section className="commercial-subscription-editor">
     <h4>Hominode subscription payment details</h4>
     <p>These Hominode receiving details are shown to Community Admins in the Admin app. They are not community bill-payment details.</p>
-    {error && <p role="alert">{error}</p>}
-    {message && <p role="status">{message}</p>}
-    <form onSubmit={save}>
+    <p>These settings apply to every community.</p>
+    <form onSubmit={save} noValidate>
+      <fieldset disabled={busy || !loaded} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <fieldset>
         <legend>UPI</legend>
         <label><input type="checkbox" checked={config.upi.enabled} onChange={e => update('upi', { enabled: e.target.checked })} /> Enable UPI</label>
@@ -73,7 +88,11 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
         <label>IFSC code<input autoCapitalize="characters" value={config.bank.ifsc} onChange={e => update('bank', { ifsc: e.target.value.toUpperCase() })} /></label>
         <label>Branch name<input value={config.bank.branchName} onChange={e => update('bank', { branchName: e.target.value })} /></label>
       </fieldset>
-      <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save payment details'}</button>
+      {!config.upi.enabled && !config.bank.enabled && <p role="status" style={{ color: '#a16207' }}>No payment methods enabled. Saving will disable subscription payments for every community.</p>}
+      </fieldset>
+      <button className="primary" type="submit" disabled={busy || !loaded}>{busy ? 'Saving…' : 'Save payment details'}</button>
+      {error && <p role="alert" style={{ color: '#b91c1c', fontWeight: 600 }}>{error}</p>}
+      {message && <p role="status" style={{ color: '#15803d', fontWeight: 600 }}>{message}</p>}
     </form>
   </section>;
 }

@@ -53,7 +53,9 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
       setError('Enter valid bank account holder, bank, account number and IFSC details.'); return;
     }
     if (!config.upi.enabled && !config.bank.enabled &&
-        !window.confirm('Disable all Hominode subscription payment methods for every community?')) return;
+        !window.confirm('Neither payment method is enabled. Disable all Hominode subscription payment methods for every community?')) {
+      setError('Select Enable UPI or Enable bank transfer before entering payment details, or explicitly confirm disabling both methods.'); return;
+    }
     setBusy(true);
     try {
       const result = await call<{ saved: boolean }>('updateSubscriptionPaymentConfig', { config });
@@ -76,12 +78,14 @@ export function SubscriptionPaymentSettings({ communityId }: { communityId: stri
       <fieldset>
         <legend>UPI</legend>
         <label><input type="checkbox" checked={config.upi.enabled} onChange={e => update('upi', { enabled: e.target.checked })} /> Enable UPI</label>
+        {!config.upi.enabled && <p role="status" style={{ color: '#a16207', fontWeight: 600 }}>Select Enable UPI to enter or edit UPI payment details.</p>}
         <label>UPI ID<input disabled={!config.upi.enabled} value={config.upi.vpa} onChange={e => update('upi', { vpa: e.target.value })} /></label>
         <label>Payee name<input disabled={!config.upi.enabled} value={config.upi.payeeName} onChange={e => update('upi', { payeeName: e.target.value })} /></label>
       </fieldset>
       <fieldset>
         <legend>Bank transfer</legend>
         <label><input type="checkbox" checked={config.bank.enabled} onChange={e => update('bank', { enabled: e.target.checked })} /> Enable bank transfer</label>
+        {!config.bank.enabled && <p role="status" style={{ color: '#a16207', fontWeight: 600 }}>Select Enable bank transfer to enter or edit bank account details.</p>}
         <label>Account holder name<input disabled={!config.bank.enabled} value={config.bank.accountHolderName} onChange={e => update('bank', { accountHolderName: e.target.value })} /></label>
         <label>Bank name<input disabled={!config.bank.enabled} value={config.bank.bankName} onChange={e => update('bank', { bankName: e.target.value })} /></label>
         <label>Account number<input disabled={!config.bank.enabled} autoComplete="off" value={config.bank.accountNumber} onChange={e => update('bank', { accountNumber: e.target.value })} /></label>

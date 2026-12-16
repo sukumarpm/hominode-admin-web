@@ -35,6 +35,7 @@ export const adminNav: Navigation[] = [
   { path: 'complaints', label: 'Complaints', icon: TriangleAlert },
   { path: 'facilities', label: 'Facilities', icon: CalendarDays },
   { path: 'billing', label: 'Billing', icon: WalletCards },
+  { path: 'subscription', label: 'Subscription', icon: WalletCards },
   { path: 'payments', label: 'Payments', icon: WalletCards },
   { path: 'notices', label: 'Announcements', icon: FileText },
   { path: 'events', label: 'Events', icon: Megaphone },

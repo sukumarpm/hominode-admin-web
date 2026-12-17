@@ -16,6 +16,7 @@ import { Shell } from './Shell';
 import { SosPage } from './SosPage';
 import { AdminSubscriptionPage } from './AdminSubscriptionPage';
 import { SubscriptionPricingPage } from './SubscriptionPricingPage';
+import { SubscriptionReportsPage } from './SubscriptionReportsPage';
 import { canUseFeature } from './subscription';
 import { SubscriptionProvider, useSubscription } from './subscriptionContext';
 
@@ -288,6 +289,7 @@ export function App() {
               <Route path="communities" element={<ModulePage module="communities" />} />
               <Route path="admins" element={<ModulePage module="admins" />} />
               <Route path="subscription-pricing" element={<SubscriptionPricingPage />} />
+              <Route path="subscription-reports" element={<SubscriptionReportsPage />} />
             </Route>
             <Route path="profile" element={<ProfilePage />} />
             <Route path="settings" element={<ProfilePage settings />} />

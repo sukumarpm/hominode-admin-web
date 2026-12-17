@@ -55,6 +55,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [values, setValues] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<{ role: 'admin' | 'security'; result: DeviceList } | null>(null);
   const [installment, setInstallment] = useState('1');
+  const [deadlineEditing, setDeadlineEditing] = useState(false);
+  const [newDeadline, setNewDeadline] = useState('');
   const [termsEditing, setTermsEditing] = useState(false);
   const [termsDiscount, setTermsDiscount] = useState('0');
   const [termsSchedule, setTermsSchedule] = useState<'yearly' | 'half-yearly'>('yearly');
@@ -70,6 +72,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     setLoading(true);
     setError('');
     setEditing(false);
+    setDeadlineEditing(false); setNewDeadline('');
     setTermsEditing(false); setQuote(null); setTermsFeedback('');
     setDevices(null);
     setDetails(null);
@@ -159,6 +162,23 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   async function refreshDetails() {
     const result = await call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId });
     setDetails(result);
+  }
+  function beginDeadline(item: Obligation) {
+    setInstallment(String(item.installment)); setNewDeadline(''); setDeadlineEditing(true);
+  }
+  async function extendDeadline() {
+    if (!details) throw Error('Refresh the subscription first.');
+    const item = details.obligations.find(o => o.installment === Number(installment));
+    if (!item || item.outstandingMinor <= 0) throw Error('Select an unpaid scheduled payment.');
+    const ms = Date.parse(newDeadline + 'T23:59:59.999+05:30');
+    if (!Number.isFinite(ms) || ms <= Math.max(Date.now(), item.dueAtMs) || date(ms) === date(item.dueAtMs)) throw Error('Select a future date later than the current deadline.');
+    if (ms >= details.contractEndsAtMs) throw Error('The payment deadline must be before contract expiry.');
+    const other = details.obligations.find(o => o.installment === 2);
+    if (item.installment === 1 && other && ms >= other.dueAtMs) throw Error('The first payment deadline must be before the second payment deadline.');
+    if (!window.confirm('Extend the payment deadline from ' + date(item.dueAtMs) + ' to ' + date(ms) + '? Contract expiry and payment amounts will remain unchanged.')) return;
+    const result = await call<{ extendedDueAtMs: number }>('extendCommercialSubscriptionDeadline', { communityId, contractStartsAtMs: details.contractStartsAtMs, installment: item.installment, extendedDueAtMs: ms });
+    if (result.extendedDueAtMs !== ms) throw Error('Deadline extension could not be confirmed. Refresh the subscription.');
+    setDeadlineEditing(false); setNewDeadline(''); setMessage('Payment deadline extended to ' + date(ms) + '.'); setRevision(n => n + 1);
   }
   function beginTerms() {
     if (!details) return;
@@ -254,10 +274,12 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         <p>Total contract amount: <strong>{money(details.price.totalMinor)}</strong> · Outstanding: <strong>{money(outstanding)}</strong></p>
         <dl className="commercial-subscription-limits">
           {details.obligations.map(item => <div key={item.installment}>
-            <dt>Installment {item.installment} · {item.paymentStatus.replaceAll('_', ' ')}</dt>
+            <dt>{details.price.paymentSchedule === 'yearly' ? 'Annual payment' : item.installment === 1 ? 'First half-yearly payment' : 'Second half-yearly payment'} · {item.paymentStatus.replaceAll('_', ' ')}</dt>
             <dd>{money(item.verifiedPaidMinor)} paid / {money(item.amountMinor)} · {money(item.outstandingMinor)} due · Due {date(item.dueAtMs)}</dd>
+            {item.outstandingMinor > 0 && !expired && details.status === 'active' && <button type="button" disabled={busy || detailsLoading} onClick={() => beginDeadline(item)}>Extend payment deadline</button>}
           </div>)}
         </dl>
+        {deadlineEditing && <div className="commercial-subscription-editor"><h4>Extend payment deadline</h4><p>Current deadline: {date(details.obligations.find(o => o.installment === Number(installment))?.dueAtMs)}. The subscription expiry, assigned schedule and payment amounts will not change.</p><label>New payment deadline (India time)<input type="date" value={newDeadline} disabled={busy} onChange={e => setNewDeadline(e.target.value)} /></label><div className="button-row"><button type="button" className="primary" disabled={busy || !newDeadline} onClick={() => void run(extendDeadline)}>Save deadline extension</button><button type="button" disabled={busy} onClick={() => {setDeadlineEditing(false); setNewDeadline('');}}>Cancel</button></div></div>}
         {details.obligations.some(item => item.outstandingMinor > 0) && <p>Community Admin payment submissions are reviewed by a Super Admin before the balance changes.</p>}
         {details.obligations.every(item => item.outstandingMinor === 0) && <p>All current contract installments are paid.</p>}
         <p>Annual price: {money(details.price.annualPriceMinor)} · Discount: {details.price.discountBps / 100}% · Schedule: {details.price.paymentSchedule}</p>

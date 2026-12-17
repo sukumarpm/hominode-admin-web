@@ -127,7 +127,7 @@ function PlatformGuard() {
   return session?.role === 'superAdmin' ? (
     <Outlet />
   ) : (
-    <Boundary message="A platform administrator is required." />
+    <Navigate to="/dashboard" replace />
   );
 }
 function OperationsGuard() {

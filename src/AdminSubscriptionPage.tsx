@@ -6,6 +6,7 @@ import type { Session } from './models';
 import { formatInrMinorUnits as money } from './models';
 import type { CommunityEntitlement } from './subscription';
 import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
+import { SubscriptionReceiptActions } from './SubscriptionReceiptActions';
 
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
 type Submission = { submissionId: string; contractStartsAtMs?: number; installment: number; amountMinor: number; paidAtMs: number; method: string; reference?: string | null; status: string; reviewReason?: string | null; receipt?: { receiptNumber: string } };
@@ -35,7 +36,6 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
   const [historyError, setHistoryError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [receiptBusy, setReceiptBusy] = useState('');
   const [installment, setInstallment] = useState('');
   const [method, setMethod] = useState<'upi' | 'bank_transfer'>('upi');
   const [paidDate, setPaidDate] = useState(today);
@@ -104,24 +104,13 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
     finally { setBusy(false); }
   }
 
-  async function receipt(item: Submission) {
-    setReceiptBusy(item.submissionId); setError('');
-    try {
-      const result = await call<{ receiptNumber: string; contentBase64: string }>('getCommercialSubscriptionReceipt', { submissionId: item.submissionId });
-      const bytes = Uint8Array.from(atob(result.contentBase64), char => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.receiptNumber + '.pdf'; anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) { setError(errorText(e)); }
-    finally { setReceiptBusy(''); }
-  }
 
   const fieldError = (key: string) => fields[key] && <span role="alert" style={{ color: '#b91c1c' }}>{fields[key]}</span>;
   const outstanding = context?.obligations.filter(item => item.outstandingMinor > 0) ?? [];
   const selectedAmount = outstanding.find(item => item.installment === Number(installment))?.outstandingMinor ?? 0;
   const paymentLabel = (number: number) => context?.paymentSchedule === 'yearly' ? 'Annual payment' : number === 1 ? 'First half-yearly payment' : 'Second half-yearly payment';
   return <section className="commercial-subscription-panel">
-    <div className="commercial-subscription-heading"><h2>Subscription</h2><button type="button" disabled={loading || busy || !!receiptBusy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button></div>
+    <div className="commercial-subscription-heading"><h2>Subscription</h2><button type="button" disabled={loading || busy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button></div>
     <p>Hominode subscription for {session.community?.name}. This is separate from community maintenance bills.</p>
     {loading && <p role="status">Loading subscription…</p>}
     {entitlement && <><h3>{entitlement.planName}</h3><p>Status: {entitlement.status}</p>
@@ -151,7 +140,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       </fieldset><button className="primary" type="submit" disabled={busy || loading}>{busy ? 'Submitting…' : 'Submit payment for verification'}</button></form>}
     {outstanding.length === 0 && <p>All scheduled payments are paid.</p>}
     <h3>Payment history</h3>{historyError && <p role="alert">{historyError}</p>}
-    {!historyError && <SubscriptionPaymentHistory items={history} disabled={!!receiptBusy || busy || loading} renderDetails={item => item.status === 'approved' ? <p>Receipt: {item.receipt?.receiptNumber || 'Generated'} <button type="button" disabled={!!receiptBusy || busy} onClick={() => void receipt(item)}>{receiptBusy === item.submissionId ? 'Downloading…' : 'Download receipt'}</button></p> : null} />}
+    {!historyError && <SubscriptionPaymentHistory items={history} disabled={busy || loading} renderDetails={item => item.status === 'approved' ? <SubscriptionReceiptActions key={item.submissionId} submissionId={item.submissionId} receiptNumber={item.receipt?.receiptNumber} disabled={busy || loading} /> : null} />}
 
     </>}
     {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}

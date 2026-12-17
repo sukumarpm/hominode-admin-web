@@ -10,7 +10,7 @@ import { SubscriptionReceiptActions } from './SubscriptionReceiptActions';
 
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
 type Submission = { submissionId: string; contractStartsAtMs?: number; installment: number; amountMinor: number; paidAtMs: number; method: string; reference?: string | null; status: string; reviewReason?: string | null; receipt?: { receiptNumber: string } };
-type Context = { communityId: string; contractStartsAtMs: number; contractEndsAtMs: number; paymentSchedule: 'yearly' | 'half-yearly'; totalAmountMinor: number; obligations: Obligation[];
+type Context = { conversionPending?: boolean; payableInstallments?:number[]; planId?:string; communityId: string; contractStartsAtMs: number; contractEndsAtMs: number; paymentSchedule: 'yearly' | 'half-yearly'; totalAmountMinor: number; obligations: Obligation[];
   upi: { enabled: boolean; vpa?: string; payeeName?: string };
   bank: { enabled: boolean; accountHolderName?: string; bankName?: string; accountNumber?: string; ifsc?: string; branchName?: string } };
 type Entitlement = CommunityEntitlement & { contractEndsAtMs?: number | null };
@@ -52,13 +52,13 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       const plan = await call<Entitlement | null>('getCommunitySubscription', { communityId });
       if (!active) return;
       setEntitlement(plan);
-      if (plan?.schemaVersion !== 2 || plan.planId === 'promotional') return;
-      const ctx = await call<Context>('getAdminCommercialSubscriptionPaymentContext', { communityId });
-      if (!active) return;
+      if (plan?.schemaVersion !== 2) return;
+      const ctx = await call<Context | null>('getAdminCommercialSubscriptionPaymentContext', { communityId });
+      if (!active || !ctx) return;
       if (ctx.communityId !== communityId) throw Error('Subscription community could not be verified.');
       if (!['yearly', 'half-yearly'].includes(ctx.paymentSchedule) || ctx.obligations.length !== (ctx.paymentSchedule === 'yearly' ? 1 : 2)) throw Error('Assigned payment schedule is unavailable. Contact Hominode support.');
       setContext(ctx);
-      setInstallment(String(ctx.obligations.find(item => item.outstandingMinor > 0)?.installment ?? ''));
+      setInstallment(String(ctx.obligations.find(item => item.outstandingMinor > 0 && (!ctx.payableInstallments || ctx.payableInstallments.includes(item.installment)))?.installment ?? ''));
       setMethod(ctx.upi.enabled ? 'upi' : 'bank_transfer');
       try {
         const rows = await call<Submission[]>('listCommercialSubscriptionPaymentSubmissions', { communityId });
@@ -77,7 +77,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
     const amountMinor = selected?.outstandingMinor ?? 0;
     const paidAtMs = Date.parse(paidDate + 'T00:00:00+05:30');
     const transaction = reference.trim().toUpperCase();
-    if (!selected || selected.outstandingMinor <= 0) errors.installment = 'Select an outstanding installment.';
+    if (!selected || selected.outstandingMinor <= 0 || (context.payableInstallments && !context.payableInstallments.includes(selected.installment))) errors.installment = 'Select an outstanding installment.';
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) errors.amount = 'Refresh the subscription to obtain the full payable amount.';
     if (!Number.isFinite(paidAtMs) || paidAtMs <= 0 || paidAtMs > Date.now()) errors.date = 'Enter a valid payment date, not in the future.';
     if (method === 'upi' ? !context.upi.enabled : !context.bank.enabled) errors.method = 'Select an enabled payment method.';
@@ -106,7 +106,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
 
 
   const fieldError = (key: string) => fields[key] && <span role="alert" style={{ color: '#b91c1c' }}>{fields[key]}</span>;
-  const outstanding = context?.obligations.filter(item => item.outstandingMinor > 0) ?? [];
+  const outstanding = context?.obligations.filter(item => item.outstandingMinor > 0 && (!context.payableInstallments || context.payableInstallments.includes(item.installment))) ?? [];
   const selectedAmount = outstanding.find(item => item.installment === Number(installment))?.outstandingMinor ?? 0;
   const paymentLabel = (number: number) => context?.paymentSchedule === 'yearly' ? 'Annual payment' : number === 1 ? 'First half-yearly payment' : 'Second half-yearly payment';
   return <section className="commercial-subscription-panel">
@@ -116,11 +116,11 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
     {entitlement && <><h3>{entitlement.planName}</h3><p>Status: {entitlement.status}</p>
       <dl className="commercial-subscription-limits"><div><dt>Started</dt><dd>{date(entitlement.startsAtMs)}</dd></div><div><dt>Contract ends</dt><dd>{date(entitlement.contractEndsAtMs ?? entitlement.endsAtMs)}</dd></div></dl>
       <h3>Capacity limits</h3><dl className="commercial-subscription-limits">{Object.entries(capacityLabels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.hasOwn(entitlement.limits, key) ? String(entitlement.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
-      {entitlement.planId === 'promotional' && <p>Promotional access. No subscription payment required.</p>}
+      {entitlement.planId === 'promotional' && <p>{context?.conversionPending ? 'Promotional access is still active.' : 'Promotional access. No current subscription payment required.'}</p>}
       {entitlement.schemaVersion !== 2 && <p>Commercial payment details are not available for this subscription.</p>}
     </>}
     {!loading && !entitlement && !error && <p>No subscription assigned.</p>}
-    {context && <><h3>Subscription charges</h3><p>Assigned payment schedule: <strong>{context.paymentSchedule === 'yearly' ? 'Yearly — one payment' : 'Half-yearly — two payments'}</strong>. Set by Hominode Super Admin.</p><dl className="commercial-subscription-limits">
+    {context && <>{context.conversionPending && <div className="commercial-subscription-editor"><h3>Scheduled conversion to {context.planId==='premium'?'Premium':'Essential'}</h3><p>Scheduled start: {date(context.contractStartsAtMs)}. Free access continues until this date and the initial payment is verified. If verified late, your full paid year begins at verification. Only the initial payment may be reported before activation. The second deadline, if applicable, is estimated until the plan activates.</p></div>}<h3>Subscription charges</h3><p>Assigned payment schedule: <strong>{context.paymentSchedule === 'yearly' ? 'Yearly — one payment' : 'Half-yearly — two payments'}</strong>. Set by Hominode Super Admin.</p><dl className="commercial-subscription-limits">
       <div><dt>Contract amount</dt><dd>{money(context.totalAmountMinor)}</dd></div>
       <div><dt>Verified paid</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.verifiedPaidMinor, 0))}</dd></div>
       <div><dt>Outstanding</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0))}</dd></div>
@@ -138,7 +138,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       <label>Transaction reference<input value={reference} onChange={e => setReference(e.target.value)} />{fieldError('reference')}</label>
       <label>Payment proof (optional if reference provided)<input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setProof(e.target.files?.[0] ?? null); setProofPath(''); }} />{fieldError('proof')}</label>
       </fieldset><button className="primary" type="submit" disabled={busy || loading}>{busy ? 'Submitting…' : 'Submit payment for verification'}</button></form>}
-    {outstanding.length === 0 && <p>All scheduled payments are paid.</p>}
+    {outstanding.length === 0 && <p>{context.conversionPending?'Initial payment settled. Awaiting activation; the second installment, if applicable, becomes payable after activation.':'All scheduled payments are paid.'}</p>}
     <h3>Payment history</h3>{historyError && <p role="alert">{historyError}</p>}
     {!historyError && <SubscriptionPaymentHistory items={history} disabled={busy || loading} renderDetails={item => item.status === 'approved' ? <SubscriptionReceiptActions key={item.submissionId} submissionId={item.submissionId} receiptNumber={item.receipt?.receiptNumber} disabled={busy || loading} /> : null} />}
 

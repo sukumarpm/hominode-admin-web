@@ -8,7 +8,7 @@ import type { CommunityEntitlement } from './subscription';
 
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
 type Submission = { submissionId: string; installment: number; amountMinor: number; paidAtMs: number; method: string; reference?: string | null; status: string; reviewReason?: string | null; receipt?: { receiptNumber: string } };
-type Context = { communityId: string; contractStartsAtMs: number; contractEndsAtMs: number; totalAmountMinor: number; obligations: Obligation[];
+type Context = { communityId: string; contractStartsAtMs: number; contractEndsAtMs: number; paymentSchedule: 'yearly' | 'half-yearly'; totalAmountMinor: number; obligations: Obligation[];
   upi: { enabled: boolean; vpa?: string; payeeName?: string };
   bank: { enabled: boolean; accountHolderName?: string; bankName?: string; accountNumber?: string; ifsc?: string; branchName?: string } };
 type Entitlement = CommunityEntitlement & { contractEndsAtMs?: number | null };
@@ -55,6 +55,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       const ctx = await call<Context>('getAdminCommercialSubscriptionPaymentContext', { communityId });
       if (!active) return;
       if (ctx.communityId !== communityId) throw Error('Subscription community could not be verified.');
+      if (!['yearly', 'half-yearly'].includes(ctx.paymentSchedule) || ctx.obligations.length !== (ctx.paymentSchedule === 'yearly' ? 1 : 2)) throw Error('Assigned payment schedule is unavailable. Contact Hominode support.');
       setContext(ctx);
       setInstallment(String(ctx.obligations.find(item => item.outstandingMinor > 0)?.installment ?? ''));
       setMethod(ctx.upi.enabled ? 'upi' : 'bank_transfer');
@@ -117,7 +118,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
   const fieldError = (key: string) => fields[key] && <span role="alert" style={{ color: '#b91c1c' }}>{fields[key]}</span>;
   const outstanding = context?.obligations.filter(item => item.outstandingMinor > 0) ?? [];
   const selectedAmount = outstanding.find(item => item.installment === Number(installment))?.outstandingMinor ?? 0;
-  const paymentLabel = (number: number) => context?.obligations.length === 1 ? 'Annual payment' : number === 1 ? 'First half-yearly payment' : 'Second half-yearly payment';
+  const paymentLabel = (number: number) => context?.paymentSchedule === 'yearly' ? 'Annual payment' : number === 1 ? 'First half-yearly payment' : 'Second half-yearly payment';
   return <section className="commercial-subscription-panel">
     <div className="commercial-subscription-heading"><h2>Subscription</h2><button type="button" disabled={loading || busy || !!receiptBusy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button></div>
     <p>Hominode subscription for {session.community?.name}. This is separate from community maintenance bills.</p>
@@ -129,7 +130,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       {entitlement.schemaVersion !== 2 && <p>Commercial payment details are not available for this subscription.</p>}
     </>}
     {!loading && !entitlement && !error && <p>No subscription assigned.</p>}
-    {context && <><h3>Subscription charges</h3><dl className="commercial-subscription-limits">
+    {context && <><h3>Subscription charges</h3><p>Assigned payment schedule: <strong>{context.paymentSchedule === 'yearly' ? 'Yearly — one payment' : 'Half-yearly — two payments'}</strong>. Set by Hominode Super Admin.</p><dl className="commercial-subscription-limits">
       <div><dt>Contract amount</dt><dd>{money(context.totalAmountMinor)}</dd></div>
       <div><dt>Verified paid</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.verifiedPaidMinor, 0))}</dd></div>
       <div><dt>Outstanding</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0))}</dd></div>
@@ -140,7 +141,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
     {!context.upi.enabled && !context.bank.enabled && <p>No payment methods are currently enabled. Contact Hominode support.</p>}
     {outstanding.length > 0 && (context.upi.enabled || context.bank.enabled) && <form className="commercial-subscription-editor" onSubmit={submit} noValidate><h3>Report completed payment</h3><p>Make payment using the receiving details above, then report it for verification. This form does not transfer funds.</p>
       <fieldset disabled={busy || loading} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <label>Payment due<select value={installment} onChange={e => setInstallment(e.target.value)}>{outstanding.map(item => <option key={item.installment} value={item.installment}>{paymentLabel(item.installment)} · {money(item.outstandingMinor)} outstanding</option>)}</select>{fieldError('installment')}</label>
+      <label>Payment due{outstanding.length === 1 ? <input readOnly value={paymentLabel(outstanding[0].installment)} /> : <select value={installment} onChange={e => setInstallment(e.target.value)}>{outstanding.map(item => <option key={item.installment} value={item.installment}>{paymentLabel(item.installment)} · {money(item.outstandingMinor)} outstanding</option>)}</select>}{fieldError('installment')}</label>
       <label>Payment method<select value={method} onChange={e => setMethod(e.target.value as typeof method)}>{context.upi.enabled && <option value="upi">UPI</option>}{context.bank.enabled && <option value="bank_transfer">Bank transfer</option>}</select>{fieldError('method')}</label>
       <label>Full payable amount (₹)<input readOnly value={(selectedAmount / 100).toFixed(2)} />{fieldError('amount')}</label><p>Pay the full outstanding amount for the selected scheduled payment. Partial payments are not accepted.</p>
       <label>Payment date<input type="date" max={today()} value={paidDate} onChange={e => setPaidDate(e.target.value)} />{fieldError('date')}</label>

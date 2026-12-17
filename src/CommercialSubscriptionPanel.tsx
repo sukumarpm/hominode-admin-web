@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { call } from './firebase';
 import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
 import { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
+import { SubscriptionRenewalSettings } from './SubscriptionRenewalSettings';
 import type { CommunityEntitlement } from './subscription';
 
 const capacities = {
@@ -64,8 +65,6 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [secondDeadline, setSecondDeadline] = useState('');
   const [quote, setQuote] = useState<TermsQuote | null>(null);
   const [termsFeedback, setTermsFeedback] = useState('');
-  const [renewalDiscount, setRenewalDiscount] = useState('0');
-  const [renewalSchedule, setRenewalSchedule] = useState<'yearly' | 'half-yearly'>('yearly');
 
   useEffect(() => {
     let active = true;
@@ -94,13 +93,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         setDetails(result);
         const firstOutstanding = result.obligations.find(item => item.outstandingMinor > 0);
         setInstallment(String(firstOutstanding?.installment ?? 1));
-        if (result.renewal) {
-          setRenewalDiscount(String(result.renewal.discountBps / 100));
-          setRenewalSchedule(result.renewal.paymentSchedule === 'half-yearly' ? 'half-yearly' : 'yearly');
-        } else {
-          setRenewalDiscount(String(result.price.discountBps / 100));
-          setRenewalSchedule(result.price.paymentSchedule === 'half-yearly' ? 'half-yearly' : 'yearly');
-        }
+
       })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load payment details.'); })
       .finally(() => { if (active) setDetailsLoading(false); });
@@ -215,30 +208,9 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       setMessage('Current subscription terms updated.'); setRevision(n => n + 1);
     } catch(e) { setQuote(null); setTermsFeedback(e instanceof Error ? e.message : 'Save failed.'); }
   }
-  async function cancelRenewal() {
-    if (!details || !window.confirm('Cancel the prepared renewal? The current subscription will remain unchanged.')) return;
-    const result = await call<{cancelled: boolean}>('cancelCommercialSubscriptionRenewal', {communityId, contractStartsAtMs: details.contractStartsAtMs});
-    if (!result.cancelled) throw Error('Cancellation could not be confirmed.');
-    setMessage('Prepared renewal cancelled.'); setRevision(n => n + 1);
-  }
-  async function renew(event: FormEvent) {
-    event.preventDefault();
-    if (!details) return;
-    const percent = Number(renewalDiscount);
-    if (!/^\d+(\.\d{1,2})?$/.test(renewalDiscount.trim()) || percent < 0 || percent > 100) throw Error('Enter a renewal discount from 0 to 100.');
-    if (details.obligations.some(item => item.outstandingMinor > 0)) throw Error('Settle all current contract obligations before renewal.');
-    await call('renewCommercialSubscription', {
-      communityId, contractStartsAtMs: details.contractStartsAtMs,
-      discountBps: Math.round(percent * 100), paymentSchedule: renewalSchedule,
-    });
-    setRevision(n => n + 1);
-    setMessage(Date.now() < details.contractEndsAtMs ? 'Renewal prepared. Activate it at or after the current contract expiry.' : 'Renewal activated.');
-  }
-
   if (loading) return <section><h3>Subscription</h3><p>Loading…</p></section>;
   const commercial = subscription?.schemaVersion === 2;
   const outstanding = details?.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0) ?? 0;
-  const renewalReady = !!details && details.obligations.every(item => item.outstandingMinor === 0);
   const renewalPrepared = details?.renewal?.state === 'prepared';
   const expired = !!details && Date.now() >= details.contractEndsAtMs;
   return <section className="commercial-subscription-panel">
@@ -301,24 +273,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
             <button type="button" className="primary" disabled={busy} onClick={() => void run(saveTerms)}>Save revised terms</button></>}
           {termsFeedback && <p role="alert" style={{color:'#b91c1c'}}>{termsFeedback}</p>}
         </div>}
-        <h4>Renewal</h4>
-        {renewalPrepared && <p>Renewal prepared for {date(details.renewal?.contract?.startsAtMs)}. {expired ? 'The current contract has expired; activate the prepared renewal below.' : 'Activate it at or after expiry.'}</p>}
-        {renewalPrepared && details.renewal?.contract && <div className="commercial-subscription-editor">
-          <h4>Prepared renewal summary</h4>
-          <p>{date(details.renewal.contract.startsAtMs)} – {date(details.renewal.contract.endsAtMs)}</p>
-          <p>Annual price: {money(details.renewal.contract.price.annualPriceMinor)} · Discount: {details.renewal.discountBps / 100}% ({money(details.renewal.contract.price.discountMinor)}) · Surcharge: {money(details.renewal.contract.price.surchargeMinor)}</p>
-          <p>Schedule: {details.renewal.paymentSchedule} · Total: <strong>{money(details.renewal.contract.price.totalMinor)}</strong></p>
-          <dl className="commercial-subscription-limits">{details.renewal.contract.obligations.map(item => <div key={item.installment}><dt>Installment {item.installment}</dt><dd>{money(item.amountMinor)} · Due {date(item.dueAtMs)}</dd></div>)}</dl>
-          {!expired && <button type="button" disabled={busy || detailsLoading} onClick={() => void run(cancelRenewal)}>Cancel prepared renewal</button>}
-        </div>}
-        {!renewalReady && <p>Settle all outstanding installments before preparing or activating renewal.</p>}
-        <form className="commercial-subscription-editor" onSubmit={event => void run(() => renew(event))}>
-          <label>Renewal discount (%)<input required inputMode="decimal" value={renewalDiscount} disabled={!!renewalPrepared} onChange={e => setRenewalDiscount(e.target.value)} /></label>
-          <label>Renewal payment schedule<select value={renewalSchedule} disabled={!!renewalPrepared} onChange={e => setRenewalSchedule(e.target.value as typeof renewalSchedule)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label>
-          <button className="primary" disabled={busy || detailsLoading || !renewalReady}>
-            {renewalPrepared && expired ? 'Activate prepared renewal' : renewalPrepared ? 'Check renewal status' : 'Prepare renewal'}
-          </button>
-        </form>
+        <SubscriptionRenewalSettings key={communityId + '/' + details.contractStartsAtMs} communityId={communityId} contractStartsAtMs={details.contractStartsAtMs} contractEndsAtMs={details.contractEndsAtMs} disabled={busy || detailsLoading} onActivated={() => {setMessage('Renewal activated.');setRevision(n=>n+1);}} />
       </>}
         </>}
     </>}

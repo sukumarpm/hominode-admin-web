@@ -5,9 +5,10 @@ import { useAuth } from './session';
 import type { Session } from './models';
 import { formatInrMinorUnits as money } from './models';
 import type { CommunityEntitlement } from './subscription';
+import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
 
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
-type Submission = { submissionId: string; installment: number; amountMinor: number; paidAtMs: number; method: string; reference?: string | null; status: string; reviewReason?: string | null; receipt?: { receiptNumber: string } };
+type Submission = { submissionId: string; contractStartsAtMs?: number; installment: number; amountMinor: number; paidAtMs: number; method: string; reference?: string | null; status: string; reviewReason?: string | null; receipt?: { receiptNumber: string } };
 type Context = { communityId: string; contractStartsAtMs: number; contractEndsAtMs: number; paymentSchedule: 'yearly' | 'half-yearly'; totalAmountMinor: number; obligations: Obligation[];
   upi: { enabled: boolean; vpa?: string; payeeName?: string };
   bank: { enabled: boolean; accountHolderName?: string; bankName?: string; accountNumber?: string; ifsc?: string; branchName?: string } };
@@ -150,8 +151,8 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       </fieldset><button className="primary" type="submit" disabled={busy || loading}>{busy ? 'Submitting…' : 'Submit payment for verification'}</button></form>}
     {outstanding.length === 0 && <p>All scheduled payments are paid.</p>}
     <h3>Payment history</h3>{historyError && <p role="alert">{historyError}</p>}
-    {!historyError && history.length === 0 && <p>No payment submissions.</p>}
-    {history.map(item => <div key={item.submissionId} className="commercial-subscription-editor"><strong>{money(item.amountMinor)} · {item.status}</strong><p>Installment {item.installment} · {date(item.paidAtMs)} · {item.method.replaceAll('_', ' ')}</p><p>Reference: {item.reference || '—'}</p>{item.reviewReason && <p>Review reason: {item.reviewReason}</p>}{item.status === 'approved' && <button type="button" disabled={!!receiptBusy || busy} onClick={() => void receipt(item)}>{receiptBusy === item.submissionId ? 'Downloading…' : 'Download receipt'}</button>}</div>)}
+    {!historyError && <SubscriptionPaymentHistory items={history} disabled={!!receiptBusy || busy || loading} renderDetails={item => item.status === 'approved' ? <p>Receipt: {item.receipt?.receiptNumber || 'Generated'} <button type="button" disabled={!!receiptBusy || busy} onClick={() => void receipt(item)}>{receiptBusy === item.submissionId ? 'Downloading…' : 'Download receipt'}</button></p> : null} />}
+
     </>}
     {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
     {message && <p role="status" style={{ color: '#15803d' }}>{message}</p>}

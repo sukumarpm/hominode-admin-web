@@ -19,6 +19,7 @@ type DeviceList = { used: number; limit: number | null; installations: Device[] 
 type Obligation = { installment: number; amountMinor: number; verifiedPaidMinor: number; outstandingMinor: number; dueAtMs: number; paymentStatus: string };
 type TermsPrice = { totalMinor: number; annualPriceMinor: number; discountBps: number; discountMinor: number; surchargeMinor: number; paymentSchedule: string };
 type TermsQuote = { quoteToken: string; price: TermsPrice; obligations: { installment: number; amountMinor: number; originalDueAtMs: number; extendedDueAtMs: number | null }[] };
+type AssignmentQuote = { quoteToken: string; startsAtMs: number; endsAtMs: number | null; price: TermsPrice; limits: Record<string, number | null>; obligations: { installment: number; amountMinor: number; originalDueAtMs: number }[] };
 type CommercialDetails = {
   communityId: string; planId: string; status: string; contractStartsAtMs: number; contractEndsAtMs: number;
   price: TermsPrice;
@@ -27,6 +28,7 @@ type CommercialDetails = {
 };
 type Subscription = CommunityEntitlement & { contractEndsAtMs?: number | null };
 type DeviceCounts = { admin: DeviceList; security: DeviceList };
+const indiaToday = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 const dateTime = (ms?: number | null) => ms == null ? 'Not recorded' : new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
@@ -53,6 +55,8 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
   const [plan, setPlan] = useState('essential');
   const [schedule, setSchedule] = useState('yearly');
   const [discount, setDiscount] = useState('0');
+  const [assignmentStart, setAssignmentStart] = useState(indiaToday);
+  const [assignmentQuote, setAssignmentQuote] = useState<AssignmentQuote | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<{ role: 'admin' | 'security'; result: DeviceList } | null>(null);
   const [installment, setInstallment] = useState('1');
@@ -70,7 +74,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     let active = true;
     setLoading(true);
     setError('');
-    setEditing(false);
+    setEditing(false); setAssignmentQuote(null);
     setDeadlineEditing(false); setNewDeadline('');
     setTermsEditing(false); setQuote(null); setTermsFeedback('');
     setDevices(null);
@@ -120,12 +124,14 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     finally { setBusy(false); }
   }
   function beginEdit() {
+    setAssignmentQuote(null);
+    if (!subscription) { setPlan('essential'); setSchedule('yearly'); setDiscount('0'); setAssignmentStart(indiaToday()); }
     setValues(Object.fromEntries(Object.keys(capacities).map(key => [key,
       subscription && Object.prototype.hasOwnProperty.call(subscription.limits, key)
         ? String(subscription.limits[key] ?? 'unlimited') : ''])));
     setEditing(true);
   }
-  async function save() {
+  function capacityOverrides() {
     const overrides: Record<string, number | null> = {};
     for (const key of Object.keys(capacities)) {
       const raw = (values[key] ?? '').trim().toLowerCase();
@@ -137,12 +143,28 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         overrides[key] = value;
       }
     }
+    return overrides;
+  }
+  function assignmentInput() {
+    if (subscription) throw Error('This community already has a subscription.');
+    const percent = Number(discount);
+    if (plan !== 'promotional' && (!/^\d+(\.\d{1,2})?$/.test(discount.trim()) || percent < 0 || percent > 100)) throw Error('Enter a discount from 0 to 100, up to two decimal places.');
+    const startsAtMs = Date.parse(assignmentStart + 'T00:00:00+05:30');
+    if (!Number.isFinite(startsAtMs) || assignmentStart < indiaToday()) throw Error('Select today or a future start date.');
+    return { communityId, planId: plan, startsAtMs, capacityOverrides: capacityOverrides(), discountBps: plan === 'promotional' ? 0 : Math.round(percent * 100), paymentSchedule: plan === 'promotional' ? 'none' : schedule };
+  }
+  async function previewAssignment() {
+    setAssignmentQuote(null);
+    setAssignmentQuote(await call<AssignmentQuote>('assignCommercialSubscription', { ...assignmentInput(), mode: 'preview' }));
+  }
+  async function save() {
     if (subscription?.schemaVersion === 2) {
-      await call('updateCommercialCapacity', { communityId, capacityOverrides: overrides });
+      await call('updateCommercialCapacity', { communityId, capacityOverrides: capacityOverrides() });
     } else {
-      const percent = Number(discount);
-      if (plan !== 'promotional' && (!/^\d+(\.\d{1,2})?$/.test(discount.trim()) || percent < 0 || percent > 100)) throw Error('Enter a discount from 0 to 100, up to two decimal places.');
-      await call('assignCommercialSubscription', { communityId, planId: plan, startsAtMs: Date.now(), capacityOverrides: overrides, discountBps: plan === 'promotional' ? 0 : Math.round(percent * 100), paymentSchedule: plan === 'promotional' ? 'none' : schedule });
+      if (!assignmentQuote || !window.confirm('Assign this subscription for ' + money(assignmentQuote.price.totalMinor) + '?')) return;
+      const token = assignmentQuote.quoteToken;
+      setAssignmentQuote(null);
+      await call('assignCommercialSubscription', { ...assignmentInput(), mode: 'save', quoteToken: token });
     }
     setMessage('Subscription updated.');
     setRevision(n => n + 1);
@@ -239,7 +261,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
         <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security devices</button>
       </div>
-      {details?.planId !== 'promotional' && <>
+      {subscription.planId !== 'promotional' && <>
       <h4>Subscription payments</h4>
       {detailsLoading && <p role="status">Loading payment details…</p>}
       {details && <>
@@ -277,16 +299,30 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       </>}
         </>}
     </>}
-    {!subscription && !error && <><p>No subscription assigned. Commercial activation is currently disabled.</p><button disabled={busy} onClick={beginEdit}>Prepare commercial allocation</button></>}
+    {!subscription && !error && <><p>No subscription assigned.</p><button disabled={busy} onClick={beginEdit}>Assign subscription</button></>}
     {editing && <div className="commercial-subscription-editor">
       {!commercial && <>
-        <label>Plan <select value={plan} onChange={e => setPlan(e.target.value)}><option value="promotional">Promotional</option><option value="essential">Essential</option><option value="premium">Premium</option></select></label>
-        {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} onChange={e => setSchedule(e.target.value)}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%)<input value={discount} onChange={e => setDiscount(e.target.value)} /></label></>}
+        <label>Plan <select value={plan} disabled={busy} onChange={e => {setPlan(e.target.value);setAssignmentQuote(null);}}><option value="promotional">Promotional</option><option value="essential">Essential</option><option value="premium">Premium</option></select></label>
+        {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} disabled={busy} onChange={e => {setSchedule(e.target.value);setAssignmentQuote(null);}}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%)<input value={discount} disabled={busy} inputMode="decimal" onChange={e => {setDiscount(e.target.value);setAssignmentQuote(null);}} /></label></>}
+        <label>Contract start (India time)<input type="date" min={indiaToday()} value={assignmentStart} disabled={busy} onChange={e => {setAssignmentStart(e.target.value);setAssignmentQuote(null);}} /></label>
+        <p>{plan === 'promotional' ? 'Free Essential access, no fixed expiry or subscription payments.' : 'Pricing is retrieved from central Subscription Pricing. The initial payment is due at contract start; overdue balances restrict new bills and paid bookings.'}</p>
       </>}
       <p>Blank uses plan default. Enter a whole number or unlimited. Lower limits do not delete existing records.</p>
-      <div className="commercial-subscription-inputs">{Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}</div>
-      <div className="button-row"><button className="primary" disabled={busy} onClick={() => void run(save)}>{commercial ? 'Save limits' : 'Submit allocation'}</button>
-      <button disabled={busy} onClick={() => setEditing(false)}>Cancel</button></div>
+      <div className="commercial-subscription-inputs">{Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} disabled={busy} onChange={e => {setValues(v => ({ ...v, [key]: e.target.value }));setAssignmentQuote(null);}} /></label>)}</div>
+      {!commercial && assignmentQuote && <><h4>Assignment preview</h4>
+        <dl className="commercial-subscription-limits">
+          <div><dt>Contract start</dt><dd>{date(assignmentQuote.startsAtMs)}</dd></div>
+          <div><dt>Contract end</dt><dd>{date(assignmentQuote.endsAtMs)}</dd></div>
+          <div><dt>Standard annual price</dt><dd>{money(assignmentQuote.price.annualPriceMinor)}</dd></div>
+          <div><dt>Discount</dt><dd>{money(assignmentQuote.price.discountMinor)}</dd></div>
+          <div><dt>Surcharge</dt><dd>{money(assignmentQuote.price.surchargeMinor)}</dd></div>
+          <div><dt>Total</dt><dd>{money(assignmentQuote.price.totalMinor)}</dd></div>
+          {assignmentQuote.obligations.map(o => <div key={o.installment}><dt>{schedule === 'yearly' ? 'Annual payment' : o.installment === 1 ? 'First half-yearly payment' : 'Second half-yearly payment'}</dt><dd>{money(o.amountMinor)} · Due {date(o.originalDueAtMs)}</dd></div>)}
+          {Object.entries(capacities).map(([key,label]) => <div key={key}><dt>{label}</dt><dd>{assignmentQuote.limits[key] ?? 'Unlimited'}</dd></div>)}
+        </dl></>}
+      <div className="button-row">{!commercial && <button disabled={busy} onClick={() => void run(previewAssignment)}>Preview assignment</button>}
+      <button className="primary" disabled={busy || (!commercial && !assignmentQuote)} onClick={() => void run(save)}>{commercial ? 'Save limits' : 'Confirm assignment'}</button>
+      <button disabled={busy} onClick={() => {setEditing(false);setAssignmentQuote(null);}}>Cancel</button></div>
     </div>}
     {devices && <div className="commercial-subscription-editor">
       <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} app installations</h4>

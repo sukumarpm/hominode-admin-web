@@ -16,11 +16,7 @@ const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms)
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const capacityLabels: Record<string, string> = { maxBuildings: 'Buildings', maxUnits: 'Residential units', maxFacilities: 'Facilities', maxParkingSlots: 'Parking slots', maxStaffVendors: 'Staff / vendors / security', maxAdminMobileDevices: 'Admin mobile installations', maxSecurityMobileDevices: 'Security mobile installations', maxCommunityBankAccounts: 'Community bank accounts' };
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Operation could not be completed.';
-function minorUnits(raw: string) {
-  if (!/^\d+(\.\d{1,2})?$/.test(raw.trim())) return NaN;
-  const [whole, fraction = ''] = raw.trim().split('.');
-  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-}
+
 
 export function AdminSubscriptionPage() {
   const { session } = useAuth();
@@ -41,7 +37,6 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
   const [receiptBusy, setReceiptBusy] = useState('');
   const [installment, setInstallment] = useState('');
   const [method, setMethod] = useState<'upi' | 'bank_transfer'>('upi');
-  const [amount, setAmount] = useState('');
   const [paidDate, setPaidDate] = useState(today);
   const [reference, setReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
@@ -77,11 +72,11 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
     setError(''); setMessage('');
     const errors: Record<string, string> = {};
     const selected = context.obligations.find(item => item.installment === Number(installment));
-    const amountMinor = minorUnits(amount);
+    const amountMinor = selected?.outstandingMinor ?? 0;
     const paidAtMs = Date.parse(paidDate + 'T00:00:00+05:30');
     const transaction = reference.trim().toUpperCase();
     if (!selected || selected.outstandingMinor <= 0) errors.installment = 'Select an outstanding installment.';
-    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || (selected && amountMinor > selected.outstandingMinor)) errors.amount = 'Enter a positive amount with up to two decimal places, not exceeding the installment balance.';
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) errors.amount = 'Refresh the subscription to obtain the full payable amount.';
     if (!Number.isFinite(paidAtMs) || paidAtMs <= 0 || paidAtMs > Date.now()) errors.date = 'Enter a valid payment date, not in the future.';
     if (method === 'upi' ? !context.upi.enabled : !context.bank.enabled) errors.method = 'Select an enabled payment method.';
     if (transaction && !/^[A-Z0-9][A-Z0-9._/-]{2,119}$/.test(transaction)) errors.reference = 'Enter a valid transaction reference (3–120 characters).';
@@ -102,7 +97,7 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       const result = await call<{ submissionId: string; status: string }>('submitCommercialSubscriptionPayment', { communityId, contractStartsAtMs: context.contractStartsAtMs, installment: Number(installment), amountMinor, paidAtMs, method, ...(transaction ? { reference: transaction } : {}), ...(path ? { proofStoragePath: path } : {}) });
       if (!result.submissionId) throw Error('Submission could not be confirmed. Refresh payment history before retrying.');
       setMessage('Payment submission status: ' + result.status + '. Only verified payments reduce the outstanding balance.');
-      setAmount(''); setReference(''); setProof(null); setProofPath(''); setFileKey(k => k + 1); setRevision(n => n + 1);
+      setReference(''); setProof(null); setProofPath(''); setFileKey(k => k + 1); setRevision(n => n + 1);
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   }
@@ -121,6 +116,8 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
 
   const fieldError = (key: string) => fields[key] && <span role="alert" style={{ color: '#b91c1c' }}>{fields[key]}</span>;
   const outstanding = context?.obligations.filter(item => item.outstandingMinor > 0) ?? [];
+  const selectedAmount = outstanding.find(item => item.installment === Number(installment))?.outstandingMinor ?? 0;
+  const paymentLabel = (number: number) => context?.obligations.length === 1 ? 'Annual payment' : number === 1 ? 'First half-yearly payment' : 'Second half-yearly payment';
   return <section className="commercial-subscription-panel">
     <div className="commercial-subscription-heading"><h2>Subscription</h2><button type="button" disabled={loading || busy || !!receiptBusy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button></div>
     <p>Hominode subscription for {session.community?.name}. This is separate from community maintenance bills.</p>
@@ -136,21 +133,21 @@ function SubscriptionDetails({ session, communityId }: { session: Session; commu
       <div><dt>Contract amount</dt><dd>{money(context.totalAmountMinor)}</dd></div>
       <div><dt>Verified paid</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.verifiedPaidMinor, 0))}</dd></div>
       <div><dt>Outstanding</dt><dd>{money(context.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0))}</dd></div>
-    </dl><h3>Installments</h3><dl className="commercial-subscription-limits">{context.obligations.map(item => <div key={item.installment}><dt>Installment {item.installment} · {item.paymentStatus.replaceAll('_', ' ')}</dt><dd>{money(item.amountMinor)} · {money(item.outstandingMinor)} outstanding · Due {date(item.dueAtMs)}</dd></div>)}</dl>
+    </dl><h3>Scheduled payments</h3><dl className="commercial-subscription-limits">{context.obligations.map(item => <div key={item.installment}><dt>{paymentLabel(item.installment)} · {item.paymentStatus.replaceAll('_', ' ')}</dt><dd>{money(item.amountMinor)} · {money(item.outstandingMinor)} outstanding · Due {date(item.dueAtMs)}</dd></div>)}</dl>
     <h3>Payment methods</h3>
     {context.upi.enabled && <div className="commercial-subscription-editor"><h4>UPI</h4><p>UPI ID: {context.upi.vpa}</p><p>Payee: {context.upi.payeeName}</p></div>}
     {context.bank.enabled && <div className="commercial-subscription-editor"><h4>Bank transfer</h4><p>Account holder: {context.bank.accountHolderName}</p><p>Bank: {context.bank.bankName}</p><p>Account number: {context.bank.accountNumber}</p><p>IFSC: {context.bank.ifsc}</p><p>Branch: {context.bank.branchName || '—'}</p></div>}
     {!context.upi.enabled && !context.bank.enabled && <p>No payment methods are currently enabled. Contact Hominode support.</p>}
     {outstanding.length > 0 && (context.upi.enabled || context.bank.enabled) && <form className="commercial-subscription-editor" onSubmit={submit} noValidate><h3>Report completed payment</h3><p>Make payment using the receiving details above, then report it for verification. This form does not transfer funds.</p>
       <fieldset disabled={busy || loading} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <label>Installment<select value={installment} onChange={e => setInstallment(e.target.value)}>{outstanding.map(item => <option key={item.installment} value={item.installment}>Installment {item.installment} · {money(item.outstandingMinor)} outstanding</option>)}</select>{fieldError('installment')}</label>
+      <label>Payment due<select value={installment} onChange={e => setInstallment(e.target.value)}>{outstanding.map(item => <option key={item.installment} value={item.installment}>{paymentLabel(item.installment)} · {money(item.outstandingMinor)} outstanding</option>)}</select>{fieldError('installment')}</label>
       <label>Payment method<select value={method} onChange={e => setMethod(e.target.value as typeof method)}>{context.upi.enabled && <option value="upi">UPI</option>}{context.bank.enabled && <option value="bank_transfer">Bank transfer</option>}</select>{fieldError('method')}</label>
-      <label>Amount (₹)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />{fieldError('amount')}</label>
+      <label>Full payable amount (₹)<input readOnly value={(selectedAmount / 100).toFixed(2)} />{fieldError('amount')}</label><p>Pay the full outstanding amount for the selected scheduled payment. Partial payments are not accepted.</p>
       <label>Payment date<input type="date" max={today()} value={paidDate} onChange={e => setPaidDate(e.target.value)} />{fieldError('date')}</label>
       <label>Transaction reference<input value={reference} onChange={e => setReference(e.target.value)} />{fieldError('reference')}</label>
       <label>Payment proof (optional if reference provided)<input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setProof(e.target.files?.[0] ?? null); setProofPath(''); }} />{fieldError('proof')}</label>
       </fieldset><button className="primary" type="submit" disabled={busy || loading}>{busy ? 'Submitting…' : 'Submit payment for verification'}</button></form>}
-    {outstanding.length === 0 && <p>All current installments are paid.</p>}
+    {outstanding.length === 0 && <p>All scheduled payments are paid.</p>}
     <h3>Payment history</h3>{historyError && <p role="alert">{historyError}</p>}
     {!historyError && history.length === 0 && <p>No payment submissions.</p>}
     {history.map(item => <div key={item.submissionId} className="commercial-subscription-editor"><strong>{money(item.amountMinor)} · {item.status}</strong><p>Installment {item.installment} · {date(item.paidAtMs)} · {item.method.replaceAll('_', ' ')}</p><p>Reference: {item.reference || '—'}</p>{item.reviewReason && <p>Review reason: {item.reviewReason}</p>}{item.status === 'approved' && <button type="button" disabled={!!receiptBusy || busy} onClick={() => void receipt(item)}>{receiptBusy === item.submissionId ? 'Downloading…' : 'Download receipt'}</button>}</div>)}

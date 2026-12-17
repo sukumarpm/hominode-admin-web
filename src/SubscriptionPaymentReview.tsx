@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { call, firebase } from './firebase';
 import { getDownloadURL, ref } from 'firebase/storage';
+import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
 
 type Submission = {
-  submissionId: string; communityId: string; installment: number; amountMinor: number;
+  submissionId: string; communityId: string; contractStartsAtMs?: number; installment: number; amountMinor: number;
   paidAtMs: number; method: 'upi' | 'bank_transfer'; reference?: string | null;
   proofStoragePath?: string | null; submittedBy: string; status: string;
   reviewReason?: string | null; createdAt?: unknown; receipt?: { receiptNumber: string };
 };
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
-const date = (ms: number) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 
 export function SubscriptionPaymentReview({ communityId }: { communityId: string }) {
   const [items, setItems] = useState<Submission[]>([]);
@@ -20,6 +20,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
   const [rejection, setRejection] = useState<Submission | null>(null);
   const [reason, setReason] = useState('');
   const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
+  const [proofError, setProofError] = useState('');
 
   async function refresh() {
     setLoading(true); setError('');
@@ -27,11 +28,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
       const rows = await call<Submission[]>('listCommercialSubscriptionPaymentSubmissions', { communityId });
       const sorted = rows.sort((a, b) => (b.paidAtMs || 0) - (a.paidAtMs || 0));
       setItems(sorted);
-      const urls: Record<string, string> = {};
-      await Promise.all(sorted.filter(item => item.proofStoragePath).map(async item => {
-        try { urls[item.submissionId] = await getDownloadURL(ref(firebase().storage, item.proofStoragePath!)); } catch { /* Keep inaccessible proof private. */ }
-      }));
-      setProofUrls(urls);
+      setProofUrls({}); setProofError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment submissions could not be loaded.'); }
     finally { setLoading(false); }
   }
@@ -46,6 +43,15 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
       setMessage(decision === 'approve' ? 'Payment approved and receipt generated.' : 'Payment submission rejected.');
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment review failed.'); }
+    finally { setBusy(''); }
+  }
+  async function loadProof(item: Submission) {
+    if (!item.proofStoragePath) return;
+    setBusy(item.submissionId); setProofError('');
+    try {
+      const url = await getDownloadURL(ref(firebase().storage, item.proofStoragePath));
+      setProofUrls(current => ({ ...current, [item.submissionId]: url }));
+    } catch { setProofError('Payment proof could not be opened.'); }
     finally { setBusy(''); }
   }
   async function download(item: Submission) {
@@ -66,13 +72,8 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
     <button type="button" disabled={loading || !!busy} onClick={() => void refresh()}>Refresh submissions</button>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    {loading ? <p>Loading submissions…</p> : items.length === 0 ? <p>No payment submissions.</p> :
-      items.map(item => <article key={item.submissionId} className="commercial-subscription-device">
-        <p><strong>{money(item.amountMinor)}</strong> · Installment {item.installment} · {item.method === 'upi' ? 'UPI' : 'Bank transfer'} · Paid {date(item.paidAtMs)}</p>
-        <p>Community {item.communityId} · Status: {item.status}</p>
-        {item.reference && <p>Reference: {item.reference}</p>}
-        {item.status === 'rejected' && <p>Rejection reason: {item.reviewReason || 'Not recorded'}</p>}
-        {item.proofStoragePath && <p>Payment proof: {proofUrls[item.submissionId] ? <a href={proofUrls[item.submissionId]} target="_blank" rel="noreferrer">View uploaded proof</a> : 'Loading or unavailable'}</p>}
+    {loading ? <p>Loading submissions…</p> : <SubscriptionPaymentHistory key={communityId} items={items} defaultStatus="pending" disabled={!!busy || !!rejection} renderDetails={item => <>
+        {item.proofStoragePath && <p>Payment proof: {proofUrls[item.submissionId] ? <a href={proofUrls[item.submissionId]} target="_blank" rel="noreferrer">Open uploaded proof</a> : <button type="button" disabled={!!busy} onClick={() => void loadProof(item)}>Load uploaded proof</button>}{proofError && <span role="alert"> {proofError}</span>}</p>}
         {item.status === 'pending' && <div className="button-row">
           <button className="primary" disabled={!!busy || !!rejection} onClick={() => void review(item, 'approve')}>Approve &amp; generate receipt</button>
           <button disabled={!!busy || !!rejection} onClick={() => { setRejection(item); setReason(''); setError(''); setMessage(''); }}>Reject</button>
@@ -85,7 +86,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
           <div className="button-row"><button type="button" disabled={!!busy} onClick={() => { setRejection(null); setReason(''); setError(''); }}>Cancel</button><button type="button" className="primary" disabled={!!busy || !reason.trim()} onClick={() => void review(item, 'reject')}>Confirm rejection</button></div>
         </div>}
         {item.status === 'approved' && <p>Receipt: {item.receipt?.receiptNumber || 'Generated' } <button type="button" disabled={!!busy} onClick={() => void download(item)}>Download receipt</button></p>}
-      </article>)
+      </>} />
     }
   </section>;
 }

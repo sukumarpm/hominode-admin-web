@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { call, firebase } from './firebase';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
+import { SubscriptionReceiptActions } from './SubscriptionReceiptActions';
 
 type Submission = {
   submissionId: string; communityId: string; contractStartsAtMs?: number; installment: number; amountMinor: number;
@@ -54,18 +55,6 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
     } catch { setProofError('Payment proof could not be opened.'); }
     finally { setBusy(''); }
   }
-  async function download(item: Submission) {
-    setBusy(item.submissionId); setError('');
-    try {
-      const result = await call<{ receiptNumber: string; contentBase64: string }>('getCommercialSubscriptionReceipt', { submissionId: item.submissionId });
-      const bytes = Uint8Array.from(atob(result.contentBase64), char => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = result.receiptNumber + '.pdf'; anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Receipt could not be downloaded.'); }
-    finally { setBusy(''); }
-  }
 
   return <section className="commercial-subscription-editor">
     <h4>Subscription payment verification</h4>
@@ -85,7 +74,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
           <p>The reason will be visible to the Community Admin. ({reason.length}/500)</p>
           <div className="button-row"><button type="button" disabled={!!busy} onClick={() => { setRejection(null); setReason(''); setError(''); }}>Cancel</button><button type="button" className="primary" disabled={!!busy || !reason.trim()} onClick={() => void review(item, 'reject')}>Confirm rejection</button></div>
         </div>}
-        {item.status === 'approved' && <p>Receipt: {item.receipt?.receiptNumber || 'Generated' } <button type="button" disabled={!!busy} onClick={() => void download(item)}>Download receipt</button></p>}
+        {item.status === 'approved' && <SubscriptionReceiptActions key={item.submissionId} submissionId={item.submissionId} receiptNumber={item.receipt?.receiptNumber} disabled={!!busy} />}
       </>} />
     }
   </section>;

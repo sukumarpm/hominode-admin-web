@@ -3,6 +3,7 @@ import { call } from './firebase';
 import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
 import { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
 import { SubscriptionRenewalSettings } from './SubscriptionRenewalSettings';
+import { PromotionalConversionSettings } from './PromotionalConversionSettings';
 import type { CommunityEntitlement } from './subscription';
 
 const capacities = {
@@ -261,6 +262,7 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
         <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
         <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security devices</button>
       </div>
+      {subscription.planId === 'promotional' && <PromotionalConversionSettings key={communityId+'/'+revision} communityId={communityId} />}
       {subscription.planId !== 'promotional' && <>
       <h4>Subscription payments</h4>
       {detailsLoading && <p role="status">Loading payment details…</p>}

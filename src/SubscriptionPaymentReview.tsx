@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, firebase } from './firebase';
-import { getBlob, ref } from 'firebase/storage';
+import { getBytes, ref } from 'firebase/storage';
 import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
 import { SubscriptionReceiptActions } from './SubscriptionReceiptActions';
 
@@ -71,6 +71,18 @@ export function SubscriptionPaymentReview({ communityId, onReviewed }: { communi
 
 const maximumProofBytes = 10 * 1024 * 1024;
 
+// getBlob(ref, limit) slices the returned Blob and drops its MIME type.
+// Inspect the bounded bytes instead and construct an explicitly typed image.
+function proofImageType(buffer: ArrayBuffer): string | null {
+  const bytes = new Uint8Array(buffer);
+  const matches = (signature: number[], offset = 0) =>
+    offset + signature.length <= bytes.length && signature.every((byte, i) => bytes[offset + i] === byte);
+  if (matches([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (matches([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (matches([0x52, 0x49, 0x46, 0x46]) && matches([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
+  return null;
+}
+
 function SubscriptionProofPreview({ path, disabled }: { path: string; disabled: boolean }) {
   const [visible, setVisible] = useState(false);
   return <div>
@@ -102,14 +114,16 @@ function UploadedProofImage({ path }: { path: string }) {
         const { storage, auth } = firebase();
         const uid = auth.currentUser?.uid;
         if (!uid) throw Error('No authenticated session.');
-        const blob = await getBlob(ref(storage, path), maximumProofBytes);
+        // Request one extra byte so an oversized response cannot be mistaken
+        // for a valid image truncated to exactly the allowed limit.
+        const bytes = await getBytes(ref(storage, path), maximumProofBytes + 1);
         if (!active) return;
+        const type = proofImageType(bytes);
         if (auth.currentUser?.uid !== uid ||
-            blob.size < 1 || blob.size > maximumProofBytes ||
-            !['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) {
+            bytes.byteLength < 1 || bytes.byteLength > maximumProofBytes || !type) {
           throw Error('Invalid or unavailable payment proof.');
         }
-        objectUrl = URL.createObjectURL(blob);
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type }));
         setUrl(objectUrl);
       } catch {
         release();

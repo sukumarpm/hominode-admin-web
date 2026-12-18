@@ -52,7 +52,7 @@ afterEach(() => {
 
 async function openDetails() {
   render(<SubscriptionPaymentReview communityId="GREEN-WAVE" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+  fireEvent.click(await screen.findByRole('button', { name: /^View$/ }));
 }
 
 it('loads the authenticated proof in the current review and revokes it on close', async () => {
@@ -65,7 +65,7 @@ it('loads the authenticated proof in the current review and revokes it on close'
   expect(mocks.getBlob).toHaveBeenCalledWith({ fullPath: path }, 10 * 1024 * 1024);
   expect(mocks.getDownloadURL).not.toHaveBeenCalled();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Reject', exact: true })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^Reject$/ })).toBeEnabled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Close proof preview' }));
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
@@ -73,7 +73,7 @@ it('loads the authenticated proof in the current review and revokes it on close'
 
   fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
   await screen.findByRole('img', { name: 'Uploaded payment proof' });
-  fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Close$/ }));
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(mocks.revokeObjectURL).toHaveBeenCalledTimes(2);
 });
@@ -86,7 +86,7 @@ it('discards an outstanding download if the proof details are closed', async () 
   await openDetails();
   fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
   expect(screen.getByText('Loading payment proof…')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Close$/ }));
   await act(async () => { resolveDownload(image()); });
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(mocks.createObjectURL).not.toHaveBeenCalled();

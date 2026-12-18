@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, firebase } from './firebase';
-import { getDownloadURL, ref } from 'firebase/storage';
+import { getBlob, ref } from 'firebase/storage';
 import { SubscriptionPaymentHistory } from './SubscriptionPaymentHistory';
 import { SubscriptionReceiptActions } from './SubscriptionReceiptActions';
 
@@ -20,8 +20,6 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
   const [message, setMessage] = useState('');
   const [rejection, setRejection] = useState<Submission | null>(null);
   const [reason, setReason] = useState('');
-  const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
-  const [proofError, setProofError] = useState('');
 
   async function refresh() {
     setLoading(true); setError('');
@@ -29,7 +27,6 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
       const rows = await call<Submission[]>('listCommercialSubscriptionPaymentSubmissions', { communityId });
       const sorted = rows.sort((a, b) => (b.paidAtMs || 0) - (a.paidAtMs || 0));
       setItems(sorted);
-      setProofUrls({}); setProofError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment submissions could not be loaded.'); }
     finally { setLoading(false); }
   }
@@ -46,15 +43,6 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment review failed.'); }
     finally { setBusy(''); }
   }
-  async function loadProof(item: Submission) {
-    if (!item.proofStoragePath) return;
-    setBusy(item.submissionId); setProofError('');
-    try {
-      const url = await getDownloadURL(ref(firebase().storage, item.proofStoragePath));
-      setProofUrls(current => ({ ...current, [item.submissionId]: url }));
-    } catch { setProofError('Payment proof could not be opened.'); }
-    finally { setBusy(''); }
-  }
 
   return <section className="commercial-subscription-editor">
     <h4>Subscription payment verification</h4>
@@ -62,7 +50,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {loading ? <p>Loading submissions…</p> : <SubscriptionPaymentHistory key={communityId} items={items} defaultStatus="pending" disabled={!!busy || !!rejection} renderDetails={item => <>
-        {item.proofStoragePath && <p>Payment proof: {proofUrls[item.submissionId] ? <a href={proofUrls[item.submissionId]} target="_blank" rel="noreferrer">Open uploaded proof</a> : <button type="button" disabled={!!busy} onClick={() => void loadProof(item)}>Load uploaded proof</button>}{proofError && <span role="alert"> {proofError}</span>}</p>}
+        {item.proofStoragePath && <SubscriptionProofPreview key={item.submissionId + ':' + item.proofStoragePath} path={item.proofStoragePath} disabled={!!busy} />}
         {item.status === 'pending' && <div className="button-row">
           <button className="primary" disabled={!!busy || !!rejection} onClick={() => void review(item, 'approve')}>Approve &amp; generate receipt</button>
           <button disabled={!!busy || !!rejection} onClick={() => { setRejection(item); setReason(''); setError(''); setMessage(''); }}>Reject</button>
@@ -77,5 +65,68 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
         {item.status === 'approved' && <SubscriptionReceiptActions key={item.submissionId} submissionId={item.submissionId} receiptNumber={item.receipt?.receiptNumber} disabled={!!busy} />}
       </>} />
     }
+  </section>;
+}
+
+const maximumProofBytes = 10 * 1024 * 1024;
+
+function SubscriptionProofPreview({ path, disabled }: { path: string; disabled: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return <div>
+    <div className="button-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <span>Payment proof:</span>
+      <button type="button" disabled={disabled} aria-expanded={visible}
+        onClick={() => setVisible(current => !current)}>
+        {visible ? 'Close proof preview' : 'View payment proof'}
+      </button>
+    </div>
+    {visible && <UploadedProofImage path={path} />}
+  </div>;
+}
+
+// Load only while the selected proof is open. The authenticated SDK enforces
+// Storage rules without minting or exposing a reusable download-token URL.
+function UploadedProofImage({ path }: { path: string }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    const release = () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = '';
+    };
+    async function load() {
+      try {
+        const { storage, auth } = firebase();
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw Error('No authenticated session.');
+        const blob = await getBlob(ref(storage, path), maximumProofBytes);
+        if (!active) return;
+        if (auth.currentUser?.uid !== uid ||
+            blob.size < 1 || blob.size > maximumProofBytes ||
+            !['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) {
+          throw Error('Invalid or unavailable payment proof.');
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      } catch {
+        release();
+        if (active) setError('Payment proof could not be loaded. Close the preview and try again.');
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      release();
+    };
+  }, [path]);
+
+  return <section className="commercial-subscription-editor" aria-label="Payment proof preview" style={{ marginTop: 12 }}>
+    {error ? <p role="alert">{error}</p> : url ?
+      <img src={url} alt="Uploaded payment proof" referrerPolicy="no-referrer"
+        style={{ display: 'block', width: '100%', maxHeight: '70vh', objectFit: 'contain', margin: '0 auto' }}
+        onError={() => setError('Payment proof could not be displayed. Close the preview and try again.')} /> :
+      <p role="status">Loading payment proof…</p>}
   </section>;
 }

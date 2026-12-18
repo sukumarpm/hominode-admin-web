@@ -10,7 +10,7 @@ import { facilityReservationExpired, facilityBookingDate, facilityTimeSlot } fro
 export function eligibleExpiredBooking(d: Data) {
   return d.facilityFinancialVersion === 1 && (d.status === 'expired' || (d.status === 'pending' && facilityReservationExpired(d))) && d.paymentStatus !== 'paid' && !d.facilityBillId && !d.facilitySettlementId && !d.facilityTransactionId;
 }
-const bookingName = (d: Data) => String(d.amenityName || 'Facility');
+const bookingName = (d: Data) => String(d.amenityName || 'Amenity');
 const residentName = (d: Data) => String(d.residentName || d.userName || d.name || 'Resident');
 const unitName = (d: Data) => [d.buildingName, d.flatLabel || d.unitLabel || d.flatNumber || d.flatId].filter(Boolean).join(' · ');
 const money = (n: number) => '₹' + (n / 100).toFixed(2);
@@ -58,7 +58,7 @@ export function BookingRefundSummary({session,bookingId}:{session:Session;bookin
   const claim=state?.requests.find(r=>r.bookingId===bookingId);
   const labels:Record<string,string>={awaiting_verification:'Awaiting verification',refund_pending:'Refund pending',verified:'Refund pending',refunded:'Refunded',rejected:'Rejected'};
   const status=receipt?(receipt.refund?'Refunded':'Refund pending'):claim?(labels[claim.status]||claim.status):'Not requested';
-  return <div className="financial-report-card"><h3>Refund details</h3>{error?<p>Refund status unavailable.</p>:!state?<p>Loading refund status…</p>:<><p>Refund status: <strong>{status}</strong></p>{receipt?<p>{receipt.refund?'Refunded amount':'Refund due'}: {money(receipt.amountMinor)}</p>:claim&&<p>Claimed amount: {money(claim.amountMinor)}</p>}{receipt?.refund&&<p>Refund reference: {receipt.refund.payoutReference} · {new Date(receipt.refund.payoutAtMs).toLocaleString()}</p>}{claim?.status==='rejected'&&claim.rejectionReason&&<p>Reason: {claim.rejectionReason}</p>}</>}<Link className="outline-link" to={'/reports?reconcileBooking='+encodeURIComponent(bookingId)}>Open refund management</Link></div>;
+  return <div className="financial-report-card"><h3>Refund details</h3>{error?<p>Refund status unavailable.</p>:!state?<p>Loading refund status…</p>:<><p>Refund status: <strong>{status}</strong></p>{receipt?<p>{receipt.refund?'Refunded amount':'Refund due'}: {money(receipt.amountMinor)}</p>:claim&&<p>Claimed amount: {money(claim.amountMinor)}</p>}{receipt?.refund&&<p>Refund reference: {receipt.refund.payoutReference} · {new Date(receipt.refund.payoutAtMs).toLocaleString()}</p>}{claim?.status==='rejected'&&claim.rejectionReason&&<p>Reason: {claim.rejectionReason}</p>}</>}<Link className="outline-link" to={'/facilities?reconciliation=1&reconcileBooking='+encodeURIComponent(bookingId)}>Open refund management</Link></div>;
 }
 export function FacilityReconciliation({session,onChanged,bookings,bookingsLoading,bookingsError,initialBookingId}:{session:Session;onChanged:()=>void;bookings:Row[];bookingsLoading:boolean;bookingsError:boolean;initialBookingId:string}) {
   const [tab,setTab]=useState<'requests'|'pending'|'history'|'manual'>(initialBookingId?'manual':'requests');
@@ -174,7 +174,7 @@ export function FacilityReconciliation({session,onChanged,bookings,bookingsLoadi
     {tab==='manual'&&!showForm&&<div className="financial-report-card reconciliation-selector">
       <h3>Record unreported payment</h3><p>Use only when a resident contacts Admin directly. Eligible bookings are not refund obligations until actual payment is confirmed.</p>
       <div className="reconciliation-search-filters">
-        <label className="reconciliation-search-label">Search booking ID, resident, unit, facility or date<input placeholder="e.g. N014, Badminton or 30/12/2026" value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setBookingPage(0);}}/></label>
+        <label className="reconciliation-search-label">Search booking ID, resident, unit, amenity or date<input placeholder="e.g. N014, Badminton or 30/12/2026" value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setBookingPage(0);}}/></label>
         <label className="reconciliation-search-label">Booking date<input type="date" aria-label="Booking date filter" value={bookingDate} disabled={busy} onChange={e=>{setBookingDate(e.target.value);setBookingPage(0);}}/></label>
         <button className="outline-link" type="button" disabled={busy||(!search&&!bookingDate)} onClick={()=>{setSearch('');setBookingDate('');setBookingPage(0);}}>Clear filters</button>
       </div>

@@ -249,7 +249,7 @@ export function FacilityForm({
     if (!files?.length) return;
     const incoming = Array.from(files);
     if (gallery.length + incoming.length > FACILITY_IMAGE_LIMIT) {
-      setError(`A facility can have at most ${FACILITY_IMAGE_LIMIT} images.`);
+      setError(`An amenity can have at most ${FACILITY_IMAGE_LIMIT} images.`);
       if (fileInput.current) fileInput.current.value = '';
       return;
     }
@@ -365,14 +365,14 @@ export function FacilityForm({
     setError('');
 
     try {
-      if (typeOption === 'Other' && !values.type.trim()) throw Error('Specify a facility type.');
+      if (typeOption === 'Other' && !values.type.trim()) throw Error('Specify an amenity type.');
 
       const fields: UpdateFacilityInput = {};
       for (const key of ['name', 'type', 'description', 'iconName'] as const) {
         const value = values[key].trim();
         if (!row || value !== initial[key]) {
           if ((key === 'name' || key === 'type') && !value)
-            throw Error(key === 'name' ? 'Enter a facility name.' : 'Enter a facility type.');
+            throw Error(key === 'name' ? 'Enter an amenity name.' : 'Enter an amenity type.');
           fields[key] = value;
         }
       }
@@ -526,7 +526,7 @@ export function FacilityForm({
       if (mounted.current) onSaved();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : 'Unable to save the facility. Please try again.',
+        error instanceof Error ? error.message : 'Unable to save the amenity. Please try again.',
       );
     } finally {
       saving.current = false;
@@ -536,10 +536,10 @@ export function FacilityForm({
 
   return (
     <div ref={container} className="facility-form-host">
-      <Modal title={row ? 'Edit facility' : 'Add facility'} onClose={close}>
+      <Modal title={row ? 'Edit amenity' : 'Add amenity'} onClose={close}>
         <form
           className="facility-admin-form"
-          aria-label="Facility form"
+          aria-label="Amenity form"
           onSubmit={submit}
           noValidate
           aria-busy={busy}
@@ -548,11 +548,11 @@ export function FacilityForm({
             <div className="facility-form-intro">
               <div>
                 <span className="facility-form-kicker">FACILITY MANAGEMENT</span>
-                <h2>{row ? 'Update facility details' : 'Create a new facility'}</h2>
+                <h2>{row ? 'Update amenity details' : 'Create a new amenity'}</h2>
                 <p>
                   {bookingAllowed
-                    ? 'Configure facility information, booking slots, pricing and availability from one screen.'
-                    : 'Configure facility information, pricing and availability from one screen.'}
+                    ? 'Configure amenity information, booking slots, pricing and availability from one screen.'
+                    : 'Configure amenity information, pricing and availability from one screen.'}
                 </p>
               </div>
               <span
@@ -571,13 +571,13 @@ export function FacilityForm({
                     </span>
                     <div>
                       <h3>Basic information</h3>
-                      <p>The details residents will see on the facility card.</p>
+                      <p>The details residents will see on the amenity card.</p>
                     </div>
                   </div>
 
                   <div className="facility-field-grid two">
                     <label>
-                      <span>Facility name *</span>
+                      <span>Amenity name *</span>
                       <input
                         required
                         placeholder="e.g. Swimming Pool"
@@ -587,7 +587,7 @@ export function FacilityForm({
                     </label>
 
                     <label>
-                      <span>Facility type *</span>
+                      <span>Amenity type *</span>
                       <select
                         required
                         value={typeOption}
@@ -597,7 +597,7 @@ export function FacilityForm({
                           setValues({ ...values, type: option === 'Other' ? customType : option });
                         }}
                       >
-                        <option value="">Select facility type</option>
+                        <option value="">Select amenity type</option>
                         {facilityTypes.map((type) => (
                           <option key={type} value={type}>
                             {type}
@@ -610,10 +610,10 @@ export function FacilityForm({
 
                   {typeOption === 'Other' && (
                     <label>
-                      <span>Custom facility type *</span>
+                      <span>Custom amenity type *</span>
                       <input
                         required
-                        placeholder="Enter facility type"
+                        placeholder="Enter amenity type"
                         value={customType}
                         onChange={(e) => {
                           setCustomType(e.target.value);
@@ -642,7 +642,7 @@ export function FacilityForm({
                     </span>
                     <div>
                       <h3>Location & media</h3>
-                      <p>Choose the building and add visual information for the facility.</p>
+                      <p>Choose the building and add visual information for the amenity.</p>
                     </div>
                   </div>
 
@@ -689,7 +689,7 @@ export function FacilityForm({
                   <div className="facility-image-manager">
                     <div className="facility-image-manager-head">
                       <div>
-                        <span>Facility photos</span>
+                        <span>Amenity photos</span>
                         <small>
                           Upload up to 6 JPG, PNG or WebP images. The first photo is used as the
                           primary image.
@@ -704,7 +704,7 @@ export function FacilityForm({
                       ref={fileInput}
                       className="sr-only"
                       id="facility-images"
-                      aria-label="Facility photos"
+                      aria-label="Amenity photos"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       multiple
@@ -725,7 +725,7 @@ export function FacilityForm({
 
                     {!gallery.length && legacyImageUrl && !legacyImageRemoved && (
                       <div className="facility-legacy-image">
-                        <img src={legacyImageUrl} alt="Existing facility" />
+                        <img src={legacyImageUrl} alt="Existing amenity" />
                         <div>
                           <strong>Existing primary image</strong>
                           <small>
@@ -745,14 +745,14 @@ export function FacilityForm({
                     )}
 
                     {!!gallery.length && (
-                      <div className="facility-image-grid" aria-label="Selected facility photos">
+                      <div className="facility-image-grid" aria-label="Selected amenity photos">
                         {gallery.map((item, index) => (
                           <div
                             className={`facility-image-thumb ${index === 0 ? 'primary' : ''}`}
                             key={item.id}
                           >
                             {item.previewUrl ? (
-                              <img src={item.previewUrl} alt={`Facility photo ${index + 1}`} />
+                              <img src={item.previewUrl} alt={`Amenity photo ${index + 1}`} />
                             ) : (
                               <div className="facility-thumb-placeholder">
                                 <ImageIcon size={24} />
@@ -768,7 +768,7 @@ export function FacilityForm({
                               )}
                               <button
                                 type="button"
-                                aria-label={`Remove facility photo ${index + 1}`}
+                                aria-label={`Remove amenity photo ${index + 1}`}
                                 onClick={() => removeGalleryItem(item.id)}
                               >
                                 <Trash2 size={14} />
@@ -787,7 +787,7 @@ export function FacilityForm({
                   )}
                   {!row && !buildings.loading && !buildings.error && !buildingOptions.length && (
                     <p role="status" className="facility-inline-warning">
-                      No buildings are available. Add a building before creating a facility.
+                      No buildings are available. Add a building before creating an amenity.
                     </p>
                   )}
                 </section>
@@ -972,7 +972,7 @@ export function FacilityForm({
                       <span className="facility-choice-check">
                         <Check size={15} />
                       </span>
-                      <strong>Free facility</strong>
+                      <strong>Free amenity</strong>
                       <small>No booking fee is charged.</small>
                     </button>
                     <button
@@ -990,7 +990,7 @@ export function FacilityForm({
                       <span className="facility-choice-check">
                         <Check size={15} />
                       </span>
-                      <strong>Paid facility</strong>
+                      <strong>Paid amenity</strong>
                       <small>Residents must pay a booking fee.</small>
                     </button>
                   </div>
@@ -1077,15 +1077,15 @@ export function FacilityForm({
 
                   <div className="facility-availability-control">
                     <div>
-                      <strong>Facility availability</strong>
+                      <strong>Amenity availability</strong>
                       <small>
-                        Inactive facilities remain in the admin list but cannot be booked.
+                        Inactive amenities remain in the admin list but cannot be booked.
                       </small>
                     </div>
                     <div
                       className="facility-status-toggle"
                       role="group"
-                      aria-label="Facility availability"
+                      aria-label="Amenity availability"
                     >
                       <button
                         type="button"
@@ -1116,7 +1116,7 @@ export function FacilityForm({
                       ) : (
                         <div>
                           <ImageIcon size={31} />
-                          <span>Facility image</span>
+                          <span>Amenity image</span>
                         </div>
                       )}
                       {gallery.length > 1 && (
@@ -1129,10 +1129,10 @@ export function FacilityForm({
                       </span>
                     </div>
                     <div className="facility-preview-body">
-                      <small>{values.type || 'Facility type'}</small>
-                      <h3>{values.name.trim() || 'Facility name'}</h3>
+                      <small>{values.type || 'Amenity type'}</small>
+                      <h3>{values.name.trim() || 'Amenity name'}</h3>
                       <p>
-                        {values.description.trim() || 'Your facility description will appear here.'}
+                        {values.description.trim() || 'Your amenity description will appear here.'}
                       </p>
 
                       <dl>
@@ -1162,7 +1162,7 @@ export function FacilityForm({
                   </div>
                   <div className="facility-preview-tip">
                     <Info size={16} />
-                    Residents should be able to understand the facility details and pricing without
+                    Residents should be able to understand the amenity details and pricing without
                     opening extra screens.
                   </div>
                 </div>
@@ -1186,7 +1186,7 @@ export function FacilityForm({
                   !row && (buildings.loading || !!buildings.error || !buildingOptions.length)
                 }
               >
-                {busy ? 'Saving…' : row ? 'Save changes' : 'Create facility'}
+                {busy ? 'Saving…' : row ? 'Save changes' : 'Create amenity'}
               </button>
             </div>
           </fieldset>
@@ -1241,14 +1241,14 @@ export function FacilityActions({
       <fieldset disabled={busy}>
         <div className="button-row">
           <button className="primary" onClick={onEdit}>
-            Edit facility
+            Edit amenity
           </button>
           <button onClick={() => void toggle()}>
             {busy
               ? 'Saving…'
               : row.data.isAvailable === true
-                ? 'Deactivate facility'
-                : 'Activate facility'}
+                ? 'Deactivate amenity'
+                : 'Activate amenity'}
           </button>
         </div>
       </fieldset>

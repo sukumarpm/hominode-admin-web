@@ -8,7 +8,7 @@ import type { CommunityEntitlement } from './subscription';
 const capacities = {
   maxBuildings: 'Buildings',
   maxUnits: 'Residential units',
-  maxFacilities: 'Facilities',
+  maxFacilities: 'Amenities',
   maxParkingSlots: 'Parking slots',
   maxStaffVendors: 'Staff / vendors / security',
   maxAdminMobileDevices: 'Admin Mobile installations',

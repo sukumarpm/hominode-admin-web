@@ -796,7 +796,7 @@ it('rejects invalid receipt files without uploading', async () => {
   expect(m.upload).not.toHaveBeenCalled();
 });
 
-describe('facility writes', () => {
+describe('amenity writes', () => {
   let records: Record<string, Data | undefined>;
   const input = (): CreateFacilityInput => ({
     name: '  Function Hall  ',
@@ -912,7 +912,7 @@ describe('facility writes', () => {
     expect(m.add).not.toHaveBeenCalled();
   });
 
-  it('supports legacy building names, optional text and facilities without slots', async () => {
+  it('supports legacy building names, optional text and amenities without slots', async () => {
     records['buildings/tower-1'] = { communityId: 'community-1', name: '  Legacy Tower  ' };
     const values = input();
     delete values.timeSlots;
@@ -1060,7 +1060,7 @@ describe('facility writes', () => {
     });
   });
 
-  it('writes zero price for free facilities on create and update', async () => {
+  it('writes zero price for free amenities on create and update', async () => {
     await createFacility(makeSession('admin'), { ...input(), isFree: true });
     expect(m.call.mock.calls[0][1]).toMatchObject({ isFree: true, pricePerDay: 0 });
     await updateFacility(makeSession('admin'), 'facility-1', { isFree: true, pricePerDay: 999 });
@@ -1078,7 +1078,7 @@ describe('facility writes', () => {
       updatedAt: 'SERVER_TIMESTAMP',
     });
   });
-  it('supports differentiated owner and tenant facility pricing', async () => {
+  it('supports differentiated owner and tenant amenity pricing', async () => {
     await createFacility(makeSession('admin'), {
       ...input(),
       pricingMode: 'resident_type',
@@ -1137,7 +1137,7 @@ describe('facility writes', () => {
     expect(m.call).not.toHaveBeenCalled();
     expect(m.add).not.toHaveBeenCalled();
   });
-  it('resolves partial pricing edits and requires a valid price when making legacy facilities paid', async () => {
+  it('resolves partial pricing edits and requires a valid price when making legacy amenities paid', async () => {
     await updateFacility(makeSession('admin'), 'facility-1', { isFree: true });
     expect(records['amenities/facility-1']).toMatchObject({ isFree: true, pricePerDay: 0 });
     records['amenities/facility-1']!.pricePerDay = 'legacy';
@@ -1150,7 +1150,7 @@ describe('facility writes', () => {
     expect(records['amenities/facility-1']).toMatchObject({ isFree: false, pricePerDay: 250 });
   });
 
-  it('accepts an ordered facility gallery and keeps legacy imageUrl synchronized to its primary image', async () => {
+  it('accepts an ordered amenity gallery and keeps legacy imageUrl synchronized to its primary image', async () => {
     const images = [
       {
         url: 'https://storage.example/primary.jpg',
@@ -1173,7 +1173,7 @@ describe('facility writes', () => {
     });
   });
 
-  it('clears legacy imageUrl when the ordered facility gallery is cleared', async () => {
+  it('clears legacy imageUrl when the ordered amenity gallery is cleared', async () => {
     await updateFacility(makeSession('admin'), 'facility-1', { images: [] });
     expect(m.update).toHaveBeenCalledExactlyOnceWith('amenities/facility-1', {
       images: [],
@@ -1182,7 +1182,7 @@ describe('facility writes', () => {
     });
   });
 
-  it('rejects gallery metadata outside the target facility storage scope', async () => {
+  it('rejects gallery metadata outside the target amenity storage scope', async () => {
     await expect(
       updateFacility(makeSession('admin'), 'facility-1', {
         images: [
@@ -1192,11 +1192,11 @@ describe('facility writes', () => {
           },
         ],
       }),
-    ).rejects.toThrow('outside this facility');
+    ).rejects.toThrow('outside this amenity');
     expect(m.update).not.toHaveBeenCalled();
   });
 
-  it('uploads multiple validated facility images into the facility storage scope', async () => {
+  it('uploads multiple validated amenity images into the amenity storage scope', async () => {
     const files = [
       new File(['jpg'], 'front.jpg', { type: 'image/jpeg' }),
       new File(['webp'], 'inside.webp', { type: 'image/webp' }),
@@ -1219,14 +1219,14 @@ describe('facility writes', () => {
   it.each([
     new File(['gif'], 'animated.gif', { type: 'image/gif' }),
     new File([], 'empty.jpg', { type: 'image/jpeg' }),
-  ])('rejects unsupported or empty facility image files before uploading', async (file) => {
+  ])('rejects unsupported or empty amenity image files before uploading', async (file) => {
     await expect(uploadFacilityImages(makeSession('admin'), 'facility-1', [file])).rejects.toThrow(
       'JPG, PNG or WebP',
     );
     expect(m.upload).not.toHaveBeenCalled();
   });
 
-  it('rejects more than six facility images before uploading', async () => {
+  it('rejects more than six amenity images before uploading', async () => {
     const files = Array.from(
       { length: 7 },
       (_, index) => new File(['x'], `${index}.jpg`, { type: 'image/jpeg' }),
@@ -1237,7 +1237,7 @@ describe('facility writes', () => {
     expect(m.upload).not.toHaveBeenCalled();
   });
 
-  it('deletes only storage objects belonging to the selected facility', async () => {
+  it('deletes only storage objects belonging to the selected amenity', async () => {
     const image = {
       url: 'https://storage.example/photo.jpg',
       storagePath: 'facility_images/community-1/facility-1/photo.jpg',
@@ -1252,7 +1252,7 @@ describe('facility writes', () => {
         ...image,
         storagePath: 'facility_images/community-1/other-facility/photo.jpg',
       }),
-    ).rejects.toThrow('outside this facility');
+    ).rejects.toThrow('outside this amenity');
     expect(m.deleteObject).not.toHaveBeenCalled();
   });
 

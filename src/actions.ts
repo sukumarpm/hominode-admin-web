@@ -1665,37 +1665,37 @@ function facilityHttpUrl(value: unknown, label: string) {
 
 function facilityImage(value: unknown, index: number): FacilityImage {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw Error(`Facility image ${index + 1} must be an object.`);
+    throw Error(`Amenity image ${index + 1} must be an object.`);
 
   const candidate = value as Record<string, unknown>;
   const allowed = new Set(['url', 'storagePath', 'name']);
   for (const key of Object.keys(candidate)) {
-    if (!allowed.has(key)) throw Error(`Facility image field is not supported: ${key}`);
+    if (!allowed.has(key)) throw Error(`Amenity image field is not supported: ${key}`);
   }
 
-  const url = facilityHttpUrl(candidate.url, `Facility image ${index + 1} URL`);
+  const url = facilityHttpUrl(candidate.url, `Amenity image ${index + 1} URL`);
   const storagePath = facilityString(
     candidate.storagePath,
-    `Facility image ${index + 1} storage path`,
+    `Amenity image ${index + 1} storage path`,
     true,
   );
   if (storagePath.startsWith('/') || storagePath.includes('..'))
-    throw Error(`Facility image ${index + 1} storage path is invalid.`);
+    throw Error(`Amenity image ${index + 1} storage path is invalid.`);
 
   const name = Object.hasOwn(candidate, 'name')
-    ? facilityString(candidate.name, `Facility image ${index + 1} name`)
+    ? facilityString(candidate.name, `Amenity image ${index + 1} name`)
     : '';
   return { url, storagePath, ...(name ? { name } : {}) };
 }
 
 function facilityImages(value: unknown): FacilityImage[] {
-  if (!Array.isArray(value)) throw Error('Facility images must be an array.');
+  if (!Array.isArray(value)) throw Error('Amenity images must be an array.');
   if (value.length > FACILITY_IMAGE_LIMIT)
-    throw Error(`A facility can have at most ${FACILITY_IMAGE_LIMIT} images.`);
+    throw Error(`An amenity can have at most ${FACILITY_IMAGE_LIMIT} images.`);
   const images = value.map(facilityImage);
   const paths = new Set(images.map((image) => image.storagePath));
   if (paths.size !== images.length)
-    throw Error('Facility images cannot contain duplicate storage paths.');
+    throw Error('Amenity images cannot contain duplicate storage paths.');
   return images;
 }
 
@@ -1705,7 +1705,7 @@ function facilityImagePrefix(communityId: string, amenityId: string) {
 
 function assertFacilityImagePath(communityId: string, amenityId: string, path: string) {
   if (!path.startsWith(facilityImagePrefix(communityId, amenityId)))
-    throw Error('Facility image is outside this facility.');
+    throw Error('Amenity image is outside this amenity.');
 }
 
 function facilityImageFile(file: File) {
@@ -1739,7 +1739,7 @@ const facilityEditableFields = [
 
 function facilityFields(values: UpdateFacilityInput): Data {
   if (!values || typeof values !== 'object' || Array.isArray(values))
-    throw Error('Facility values must be an object.');
+    throw Error('Amenity values must be an object.');
   const fields: Data = {};
   // Project explicitly: never spread caller input into a Firestore write.
   for (const key of facilityEditableFields) {
@@ -1800,21 +1800,21 @@ export async function createFacility(session: Session, values: CreateFacilityInp
 
   if (pricingMode === 'free') {
     if (fields.isFree !== true)
-      throw Error('Free pricing requires the facility to be marked free.');
+      throw Error('Free pricing requires the amenity to be marked free.');
 
     fields.pricingMode = 'free';
     fields.isFree = true;
     fields.pricePerDay = 0;
   } else if (pricingMode === 'flat') {
     if (fields.isFree !== false)
-      throw Error('Flat pricing requires the facility to be chargeable.');
+      throw Error('Flat pricing requires the amenity to be chargeable.');
 
     fields.pricingMode = 'flat';
     fields.isFree = false;
     fields.pricePerDay = facilityPrice(fields.pricePerDay);
   } else {
     if (fields.isFree !== false)
-      throw Error('Resident-type pricing requires the facility to be chargeable.');
+      throw Error('Resident-type pricing requires the amenity to be chargeable.');
 
     fields.pricingMode = 'resident_type';
     fields.isFree = false;
@@ -1839,7 +1839,7 @@ export async function createFacility(session: Session, values: CreateFacilityInp
     subscriptionPackages: {},
   });
   if (typeof result?.amenityId !== 'string' || !result.amenityId)
-    throw Error('Facility creation returned an invalid identifier.');
+    throw Error('Amenity creation returned an invalid identifier.');
   return doc(firebase().db, 'amenities', result.amenityId);
 }
 
@@ -1847,26 +1847,26 @@ async function facilityTarget(session: Session, amenityId: string) {
   const s = await currentAuthority(session);
   if (s.role !== 'admin' || s.profile.role !== 'admin')
     throw Error('An administrator is required.');
-  const record = doc(firebase().db, 'amenities', facilityId(amenityId, 'Facility ID'));
+  const record = doc(firebase().db, 'amenities', facilityId(amenityId, 'Amenity ID'));
   const data = (await getDocFromServer(record)).data();
-  if (!data) throw Error('Facility does not exist.');
-  if (data.communityId !== s.community.id) throw Error('Facility is outside your community.');
+  if (!data) throw Error('Amenity does not exist.');
+  if (data.communityId !== s.community.id) throw Error('Amenity is outside your community.');
   return { record, data };
 }
 
-/** Uploads up to six validated facility images into the selected community/facility Storage scope. */
+/** Uploads up to six validated amenity images into the selected community/facility Storage scope. */
 export async function uploadFacilityImages(
   session: Session,
   amenityId: string,
   files: readonly File[],
 ): Promise<FacilityImage[]> {
-  const id = facilityId(amenityId, 'Facility ID');
+  const id = facilityId(amenityId, 'Amenity ID');
   const { data } = await facilityTarget(session, id);
   const communityId = facilityString(data.communityId, 'Community ID', true);
 
-  if (!Array.isArray(files) || !files.length) throw Error('Choose at least one facility image.');
+  if (!Array.isArray(files) || !files.length) throw Error('Choose at least one amenity image.');
   if (files.length > FACILITY_IMAGE_LIMIT)
-    throw Error(`A facility can have at most ${FACILITY_IMAGE_LIMIT} images.`);
+    throw Error(`An amenity can have at most ${FACILITY_IMAGE_LIMIT} images.`);
 
   const prepared = Array.from(files, (file) => ({ file, ext: facilityImageFile(file) }));
   const uploaded: FacilityImage[] = [];
@@ -1901,13 +1901,13 @@ export async function uploadFacilityImages(
   }
 }
 
-/** Deletes one facility image only when its Storage path belongs to the current facility/community. */
+/** Deletes one amenity image only when its Storage path belongs to the current facility/community. */
 export async function deleteFacilityImage(
   session: Session,
   amenityId: string,
   image: FacilityImage,
 ) {
-  const id = facilityId(amenityId, 'Facility ID');
+  const id = facilityId(amenityId, 'Amenity ID');
   const { data } = await facilityTarget(session, id);
   const communityId = facilityString(data.communityId, 'Community ID', true);
   const validated = facilityImage(image, 0);
@@ -1925,12 +1925,12 @@ export async function updateFacility(
   const fields = facilityFields(values);
   for (const key of Object.keys(values)) {
     if (!facilityEditableFields.some((field) => field === key))
-      throw Error('Facility field is not editable: ' + key);
+      throw Error('Amenity field is not editable: ' + key);
   }
   if (Object.hasOwn(fields, 'images')) {
     const communityId = facilityString(data.communityId, 'Community ID', true);
     for (const image of fields.images as FacilityImage[])
-      assertFacilityImagePath(communityId, facilityId(amenityId, 'Facility ID'), image.storagePath);
+      assertFacilityImagePath(communityId, facilityId(amenityId, 'Amenity ID'), image.storagePath);
   }
   // Validate existing pricing only when pricing is edited, so unrelated legacy edits still work.
   // Validate pricing only when a pricing field is edited.
@@ -1974,7 +1974,7 @@ export async function updateFacility(
       const requestedIsFree = facilityBoolean(fields.isFree, 'isFree');
 
       if (requestedIsFree !== expectedIsFree)
-        throw Error('Facility pricing mode does not match its free/chargeable setting.');
+        throw Error('Amenity pricing mode does not match its free/chargeable setting.');
     }
 
     fields.pricingMode = pricingMode;

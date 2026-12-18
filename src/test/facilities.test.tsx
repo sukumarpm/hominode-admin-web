@@ -86,7 +86,7 @@ function mount() {
 }
 
 function openCreate() {
-  fireEvent.click(screen.getByRole('button', { name: 'Add facility' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add amenity' }));
 }
 
 function change(label: string | RegExp, value: string) {
@@ -94,34 +94,34 @@ function change(label: string | RegExp, value: string) {
 }
 
 function fillCreate() {
-  change('Facility name', '  Garden Hall  ');
-  change('Facility type', 'Function Hall');
+  change('Amenity name', '  Garden Hall  ');
+  change('Amenity type', 'Function Hall');
   change('Building', 'tower-1');
 }
 
 function submit() {
-  fireEvent.submit(screen.getByRole('form', { name: 'Facility form' }));
+  fireEvent.submit(screen.getByRole('form', { name: 'Amenity form' }));
 }
 
 function facilityCard(name: string) {
   const heading = screen.getByRole('heading', { name });
   const card = heading.closest('article');
-  if (!card) throw Error(`Facility card not found: ${name}`);
+  if (!card) throw Error(`Amenity card not found: ${name}`);
   return card;
 }
 
 function openEdit(name = 'Function Hall') {
-  fireEvent.click(within(facilityCard(name)).getByRole('button', { name: 'Edit Facility' }));
+  fireEvent.click(within(facilityCard(name)).getByRole('button', { name: 'Edit Amenity' }));
 }
 
 function openDetails(name = 'Function Hall') {
   const target = facilityCard(name).querySelector('.facility-image-v2');
-  if (!target) throw Error(`Facility image target not found: ${name}`);
+  if (!target) throw Error(`Amenity image target not found: ${name}`);
   fireEvent.click(target);
 }
 
 function selectFacilityPhotos(files: File[]) {
-  fireEvent.change(screen.getByLabelText('Facility photos'), {
+  fireEvent.change(screen.getByLabelText('Amenity photos'), {
     target: { files },
   });
 }
@@ -212,19 +212,19 @@ beforeEach(() => {
   vi.mocked(deleteFacilityImage).mockResolvedValue(undefined);
 });
 
-describe('Facilities page', () => {
-  it('offers the predefined facility types and submits Gym as a string', async () => {
+describe('Amenities page', () => {
+  it('offers the predefined amenity types and submits Gym as a string', async () => {
     mount();
     openCreate();
     fillCreate();
 
-    const dropdown = screen.getByRole('combobox', { name: /Facility type/i });
+    const dropdown = screen.getByRole('combobox', { name: /Amenity type/i });
     expect(
       within(dropdown)
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual([
-      'Select facility type',
+      'Select amenity type',
       'Gym',
       'Swimming Pool',
       'Clubhouse',
@@ -238,34 +238,34 @@ describe('Facilities page', () => {
       'Other',
     ]);
 
-    change('Facility type', 'Gym');
-    expect(screen.queryByLabelText(/Custom facility type/i)).not.toBeInTheDocument();
+    change('Amenity type', 'Gym');
+    expect(screen.queryByLabelText(/Custom amenity type/i)).not.toBeInTheDocument();
     submit();
 
     await waitFor(() => expect(createFacility).toHaveBeenCalledOnce());
     expect(vi.mocked(createFacility).mock.calls[0][1].type).toBe('Gym');
   });
 
-  it.each(['', '   '])('rejects a blank custom facility type (%j)', (customType) => {
+  it.each(['', '   '])('rejects a blank custom amenity type (%j)', (customType) => {
     mount();
     openCreate();
     fillCreate();
-    change('Facility type', 'Other');
+    change('Amenity type', 'Other');
 
-    expect(screen.getByRole('textbox', { name: /Custom facility type/i })).toBeInTheDocument();
-    change('Custom facility type', customType);
+    expect(screen.getByRole('textbox', { name: /Custom amenity type/i })).toBeInTheDocument();
+    change('Custom amenity type', customType);
     submit();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Specify a facility type');
+    expect(screen.getByRole('alert')).toHaveTextContent('Specify an amenity type');
     expect(createFacility).not.toHaveBeenCalled();
   });
 
-  it('submits a trimmed custom facility type', async () => {
+  it('submits a trimmed custom amenity type', async () => {
     mount();
     openCreate();
     fillCreate();
-    change('Facility type', 'Other');
-    change('Custom facility type', '  Yoga Studio  ');
+    change('Amenity type', 'Other');
+    change('Custom amenity type', '  Yoga Studio  ');
     submit();
 
     await waitFor(() => expect(createFacility).toHaveBeenCalledOnce());
@@ -277,8 +277,8 @@ describe('Facilities page', () => {
     mount();
     openEdit();
 
-    expect(screen.getByRole('combobox', { name: /Facility type/i })).toHaveValue('Other');
-    expect(screen.getByLabelText(/Custom facility type/i)).toHaveValue('Yoga Studio');
+    expect(screen.getByRole('combobox', { name: /Amenity type/i })).toHaveValue('Other');
+    expect(screen.getByLabelText(/Custom amenity type/i)).toHaveValue('Yoga Studio');
     change('Description', 'New description');
     submit();
 
@@ -290,14 +290,14 @@ describe('Facilities page', () => {
     expect(facilities[0].data.type).toBe('Yoga Studio');
   });
 
-  it('keeps the facilities page controls and create modal behavior', () => {
+  it('keeps the amenities page controls and create modal behavior', () => {
     mount();
     expect(screen.getByRole('link', { name: /^Bookings$/ })).toHaveAttribute('href', '/bookings');
-    expect(screen.getByRole('textbox', { name: 'Search facilities' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Search amenities' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Filter by status' })).toBeInTheDocument();
 
     openCreate();
-    expect(screen.getByRole('dialog', { name: 'Add facility' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add amenity' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -319,13 +319,13 @@ describe('Facilities page', () => {
     mount();
     openCreate();
     submit();
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a facility name');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amenity name');
 
-    change('Facility name', 'Hall');
+    change('Amenity name', 'Hall');
     submit();
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a facility type');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amenity type');
 
-    change('Facility type', 'Function Hall');
+    change('Amenity type', 'Function Hall');
     submit();
     expect(screen.getByRole('alert')).toHaveTextContent('Select a building');
     expect(createFacility).not.toHaveBeenCalled();
@@ -337,7 +337,7 @@ describe('Facilities page', () => {
     fillCreate();
     change('Description', '  Community events  ');
     change('Icon name', '  event  ');
-    fireEvent.click(screen.getByRole('button', { name: /Paid facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paid amenity/i }));
     change('Fee per day', '125.5');
     fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
 
@@ -368,9 +368,9 @@ describe('Facilities page', () => {
     openCreate();
     fillCreate();
 
-    fireEvent.click(screen.getByRole('button', { name: /Paid facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paid amenity/i }));
     change('Fee per day', '500');
-    fireEvent.click(screen.getByRole('button', { name: /Free facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Free amenity/i }));
 
     expect(screen.queryByLabelText(/Fee per day/i)).not.toBeInTheDocument();
     submit();
@@ -402,18 +402,18 @@ describe('Facilities page', () => {
     mount();
     openCreate();
     fillCreate();
-    fireEvent.click(screen.getByRole('button', { name: /Paid facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paid amenity/i }));
     change('Fee per day', price);
     submit();
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a fee per day');
     expect(createFacility).not.toHaveBeenCalled();
   });
 
-  it('creates with different owner and tenant facility fees', async () => {
+  it('creates with different owner and tenant amenity fees', async () => {
     mount();
     openCreate();
     fillCreate();
-    fireEvent.click(screen.getByRole('button', { name: /Paid facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paid amenity/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Fee by resident type' }));
     change('Owner fee per day', '100');
     change('Tenant / Lease fee per day', '150');
@@ -437,12 +437,12 @@ describe('Facilities page', () => {
     mount();
     openEdit();
 
-    const dialog = screen.getByRole('dialog', { name: 'Edit facility' });
+    const dialog = screen.getByRole('dialog', { name: 'Edit amenity' });
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getAllByText('Tower A').length).toBeGreaterThan(0);
     expect(screen.queryByRole('combobox', { name: /^Building/i })).not.toBeInTheDocument();
 
-    change('Facility name', '  Renamed hall  ');
+    change('Amenity name', '  Renamed hall  ');
     submit();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -461,7 +461,7 @@ describe('Facilities page', () => {
   it('does not issue a write for an unchanged edit', () => {
     mount();
     openEdit();
-    change('Facility name', '  Function Hall  ');
+    change('Amenity name', '  Function Hall  ');
     submit();
     expect(screen.getByRole('alert')).toHaveTextContent('No changes to save');
     expect(updateFacility).not.toHaveBeenCalled();
@@ -484,10 +484,10 @@ describe('Facilities page', () => {
     );
   });
 
-  it('changes a paid facility to free with a numeric zero price', async () => {
+  it('changes a paid amenity to free with a numeric zero price', async () => {
     mount();
     openEdit();
-    fireEvent.click(screen.getByRole('button', { name: /Free facility/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Free amenity/i }));
     submit();
 
     await waitFor(() =>
@@ -508,7 +508,7 @@ describe('Facilities page', () => {
     };
     mount();
     openEdit();
-    change('Facility name', 'New hall');
+    change('Amenity name', 'New hall');
     submit();
 
     await waitFor(() =>
@@ -519,7 +519,7 @@ describe('Facilities page', () => {
   it('shows a legacy imageUrl in the edit form without converting it until the gallery changes', () => {
     mount();
     openEdit();
-    expect(screen.getByAltText('Existing facility')).toHaveAttribute(
+    expect(screen.getByAltText('Existing amenity')).toHaveAttribute(
       'src',
       'https://example.com/hall.jpg',
     );
@@ -542,7 +542,7 @@ describe('Facilities page', () => {
     );
   });
 
-  it('selects multiple images, marks the first primary and uploads them after creating the facility', async () => {
+  it('selects multiple images, marks the first primary and uploads them after creating the amenity', async () => {
     mount();
     openCreate();
     fillCreate();
@@ -576,7 +576,7 @@ describe('Facilities page', () => {
     });
   });
 
-  it('rejects more than six selected facility photos in the UI', () => {
+  it('rejects more than six selected amenity photos in the UI', () => {
     mount();
     openCreate();
     const files = Array.from(
@@ -613,7 +613,7 @@ describe('Facilities page', () => {
     );
   });
 
-  it('shows the primary image on the card and the full gallery in facility details', () => {
+  it('shows the primary image on the card and the full gallery in amenity details', () => {
     facilities[0].data.images = [
       {
         url: 'https://example.com/hall.jpg',
@@ -639,7 +639,7 @@ describe('Facilities page', () => {
       'src',
       'https://example.com/hall.jpg',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'View facility photo 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View amenity photo 2' }));
     expect(screen.getByAltText('Function Hall photo 2')).toHaveAttribute(
       'src',
       'https://example.com/inside.jpg',
@@ -647,8 +647,8 @@ describe('Facilities page', () => {
   });
 
   it.each([
-    ['Function Hall', 'Deactivate facility', 'hall', false],
-    ['Pool', 'Activate facility', 'pool', true],
+    ['Function Hall', 'Deactivate amenity', 'hall', false],
+    ['Pool', 'Activate amenity', 'pool', true],
   ] as const)(
     '%s availability action writes and refreshes',
     async (name, button, id, available) => {
@@ -682,11 +682,11 @@ describe('Facilities page', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the selected status filter valid after activating the last inactive facility', async () => {
+  it('keeps the selected status filter valid after activating the last inactive amenity', async () => {
     mount();
     change('Filter by status', 'Inactive');
     openDetails('Pool');
-    fireEvent.click(screen.getByRole('button', { name: 'Activate facility' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Activate amenity' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(screen.getByLabelText('Filter by status')).toHaveValue('Inactive');
@@ -695,7 +695,7 @@ describe('Facilities page', () => {
     expect(screen.getByRole('heading', { name: 'Pool' })).toBeInTheDocument();
   });
 
-  it('shows unspecified availability for a legacy facility without the boolean flag', () => {
+  it('shows unspecified availability for a legacy amenity without the boolean flag', () => {
     delete facilities[0].data.isAvailable;
     mount();
     expect(within(facilityCard('Function Hall')).getByText('Unspecified')).toBeInTheDocument();
@@ -713,21 +713,21 @@ describe('Facilities page', () => {
       } else if (kind === 'edit') {
         vi.mocked(updateFacility).mockRejectedValueOnce(Error('Community access revoked.'));
         openEdit();
-        change('Facility name', 'New hall');
+        change('Amenity name', 'New hall');
         submit();
       } else {
         vi.mocked(setFacilityAvailability).mockRejectedValueOnce(
           Error('Community access revoked.'),
         );
         openDetails();
-        fireEvent.click(screen.getByRole('button', { name: 'Deactivate facility' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate amenity' }));
       }
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Community access revoked.');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
 
       if (kind === 'availability') {
-        fireEvent.click(screen.getByRole('button', { name: 'Deactivate facility' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate amenity' }));
       } else {
         submit();
       }
@@ -751,10 +751,10 @@ describe('Facilities page', () => {
       } else {
         vi.mocked(updateFacility).mockReturnValueOnce(pending.promise);
         openEdit();
-        change('Facility name', 'New hall');
+        change('Amenity name', 'New hall');
       }
 
-      const form = screen.getByRole('form', { name: 'Facility form' });
+      const form = screen.getByRole('form', { name: 'Amenity form' });
       act(() => {
         fireEvent.submit(form);
         fireEvent.submit(form);
@@ -762,7 +762,7 @@ describe('Facilities page', () => {
 
       expect(kind === 'create' ? createFacility : updateFacility).toHaveBeenCalledOnce();
       expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-      expect(screen.getByLabelText(/Facility name/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Amenity name/i)).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
       expect(fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }))).toBe(
         false,
@@ -780,7 +780,7 @@ describe('Facilities page', () => {
     mount();
     openDetails();
 
-    const button = screen.getByRole('button', { name: 'Deactivate facility' });
+    const button = screen.getByRole('button', { name: 'Deactivate amenity' });
     act(() => {
       fireEvent.click(button);
       fireEvent.click(button);
@@ -788,7 +788,7 @@ describe('Facilities page', () => {
 
     expect(setFacilityAvailability).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit facility' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit amenity' })).toBeDisabled();
     await act(async () => pending.resolve());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -802,7 +802,7 @@ describe('Facilities page', () => {
     mount();
     openCreate();
 
-    expect(screen.getByRole('button', { name: 'Create facility' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create amenity' })).toBeDisabled();
     if (state === 'loading')
       expect(screen.getByRole('option', { name: 'Loading buildings…' })).toBeInTheDocument();
     if (state === 'error')
@@ -819,7 +819,7 @@ describe('Facilities page', () => {
     const secondSession = { ...session, community: session.communities[1] };
     rendered.rerender(view(secondSession));
 
-    expect(screen.getByLabelText(/Facility name/i)).toHaveValue('');
+    expect(screen.getByLabelText(/Amenity name/i)).toHaveValue('');
     expect(screen.queryByRole('option', { name: 'Tower A' })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Other community tower' })).toBeInTheDocument();
   });
@@ -836,21 +836,21 @@ describe('Facilities page', () => {
     fillCreate();
     submit();
     rendered.rerender(view({ ...session, community: session.communities[1] }));
-    change('Facility name', 'New community hall');
+    change('Amenity name', 'New community hall');
     await act(async () => pending.resolve());
 
-    expect(screen.getByRole('dialog', { name: 'Add facility' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Facility name/i)).toHaveValue('New community hall');
+    expect(screen.getByRole('dialog', { name: 'Add amenity' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Amenity name/i)).toHaveValue('New community hall');
     expect(createFacility).toHaveBeenCalledOnce();
     expect(vi.mocked(createFacility).mock.calls[0][0]).toBe(session);
   });
 
-  it('does not expose admin facility actions to a resident session', () => {
+  it('does not expose admin amenity actions to a resident session', () => {
     render(view(makeSession()));
-    expect(screen.queryByRole('button', { name: 'Add facility' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add amenity' })).not.toBeInTheDocument();
 
     openDetails();
-    expect(screen.queryByRole('button', { name: 'Edit facility' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Deactivate facility' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit amenity' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Deactivate amenity' })).not.toBeInTheDocument();
   });
 });

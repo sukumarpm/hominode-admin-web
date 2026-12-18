@@ -27,7 +27,7 @@ import { facilityAmount } from './facilityFinance';
 
 const METHODS = ['cash', 'bank_transfer', 'upi'];
 
-/** The booking is managed by the facility payment workflow (or has a pending cancellation). */
+/** The booking is managed by the amenity payment workflow (or has a pending cancellation). */
 export const isManagedFacilityBooking = (b: Data) =>
   b.facilityFinancialVersion === 1 || b.cancellationStatus === 'requested';
 
@@ -283,7 +283,7 @@ export function FacilityBookingActions({
   const destructiveMode = ['reject', 'cancel', 'cancel_refund'].includes(mode);
 
   return (
-    <section className="facility-booking-admin-card" aria-label="Facility payment">
+    <section className="facility-booking-admin-card" aria-label="Amenity payment">
       <header className="facility-booking-admin-header">
         <div>
           <p>Booking ID: {id.slice(0, 8).toUpperCase()}</p>

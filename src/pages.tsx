@@ -23,7 +23,7 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   createComplaint,
   createEvent,
@@ -103,7 +103,7 @@ export const labels: Record<Module, string> = {
   units: 'Units',
   visitors: 'Visitors',
   complaints: 'Complaints',
-  facilities: 'Facilities',
+  facilities: 'Amenities',
   bookings: 'Bookings',
   billing: 'Bills & Payments',
   payments: 'Payments',
@@ -183,7 +183,7 @@ const details: Record<string, string> = {
   status: 'Status',
   date: 'Date',
   timeSlot: 'Time slot',
-  amenityName: 'Facility',
+  amenityName: 'Amenity',
   numberOfPeople: 'People',
   cancellationReason: 'Cancellation reason',
   location: 'Location',
@@ -430,7 +430,7 @@ function FacilityGallery({ data, title }: { data: Data; title: string }) {
             <button
               type="button"
               className={index === selected ? 'active' : ''}
-              aria-label={`View facility photo ${index + 1}`}
+              aria-label={`View amenity photo ${index + 1}`}
               aria-pressed={index === selected}
               onClick={() => setSelected(index)}
               key={url}
@@ -706,6 +706,12 @@ function ScopedModule({
       : [...new Set([...displayResource.rows.map((r) => moduleStatus(module, r.data)).filter(Boolean), ...(module === 'bookings' ? ['Expired'] : [])])];
   const pageCount = Math.max(1, Math.ceil(rows.length / 12));
   const currentPage = Math.min(page, pageCount - 1);
+  // Payment liabilities survive changes to the booking entitlement.
+  // This admin-only destination intentionally does not depend on bookingAllowed.
+  if (module === 'facilities' && s.role === 'admin' &&
+      (params.get('reconciliation') === '1' || params.has('reconcileBooking'))) {
+    return <AmenityReconciliationPage s={s} initialBookingId={params.get('reconcileBooking') || ''} />;
+  }
   function close() {
     setParams((p) => {
       p.delete('record');
@@ -757,6 +763,11 @@ function ScopedModule({
               View units <ArrowRight size={16} />
             </Link>
           )}
+          {s.role === 'admin' && (module === 'facilities' || module === 'bookings') && (
+            <Link className="outline-link" to={base + 'facilities?reconciliation=1'}>
+              Reconciliation &amp; refunds <ArrowRight size={16} />
+            </Link>
+          )}
           {module === 'facilities' && bookingAllowed && (
             <Link className="outline-link" to={base + 'bookings'}>
               Bookings <ArrowRight size={16} />
@@ -772,7 +783,7 @@ function ScopedModule({
                   : module === 'billing'
                     ? 'Create Bill'
                     : module === 'facilities'
-                      ? 'Add facility'
+                      ? 'Add amenity'
                       : module === 'events'
                         ? 'Create Event'
                         : 'New Request'}
@@ -791,7 +802,7 @@ function ScopedModule({
             <Building2 size={22} />
             <div>
               <strong>{resource.loading ? '…' : resource.rows.length}</strong>
-              <span>Total Facilities</span>
+              <span>Total Amenities</span>
             </div>
           </div>
           <div className="facility-summary-card active">
@@ -926,12 +937,12 @@ function ScopedModule({
             </select>
           </label>
           {adminBookings && <>
-            <label><span className="sr-only">Facility</span><select aria-label="Facility" value={bookingFacility} onChange={e => {setBookingFacility(e.target.value); setPage(0);}}><option value="all">All facilities</option>{bookingFacilities.map(v => <option key={v}>{v}</option>)}</select></label>
+            <label><span className="sr-only">Amenity</span><select aria-label="Amenity" value={bookingFacility} onChange={e => {setBookingFacility(e.target.value); setPage(0);}}><option value="all">All amenities</option>{bookingFacilities.map(v => <option key={v}>{v}</option>)}</select></label>
             <label><span className="sr-only">Booking date</span><input aria-label="Booking date" type="date" value={bookingDay} onChange={e => {setBookingDay(e.target.value); setPage(0);}} /></label>
           </>}
           {module === 'facilities' && (
             <label className="facility-sort-select">
-              <span className="sr-only">Sort facilities</span>
+              <span className="sr-only">Sort amenities</span>
               <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                 <option value="name">Name (A–Z)</option>
                 <option value="status">Status</option>
@@ -967,7 +978,7 @@ function ScopedModule({
                       ) : (
                         <div className="facility-image-placeholder">
                           <Building2 size={52} />
-                          <span>Add facility photo</span>
+                          <span>Add amenity photo</span>
                         </div>
                       )}
                       {facilityImageUrls(row.data).length > 1 && (
@@ -994,7 +1005,7 @@ function ScopedModule({
                                 str(row.data.location),
                               ]
                                 .filter(Boolean)
-                                .join(' · ') || 'Community facility'}
+                                .join(' · ') || 'Community amenity'}
                             </small>
                           </div>
                         </div>
@@ -1077,7 +1088,7 @@ function ScopedModule({
                           type="button"
                           onClick={() => setParams({ record: row.id, edit: '1' })}
                         >
-                          <Pencil size={15} /> Edit Facility
+                          <Pencil size={15} /> Edit Amenity
                         </button>
                       ) : (
                         <button type="button" onClick={() => setParams({ record: row.id })}>
@@ -2361,14 +2372,14 @@ function RecordDetails({
         <>
           <dl className="detail-fields">
             <div>
-              <dt>Facility type</dt>
+              <dt>Amenity type</dt>
               <dd>{str(d.type) || 'Unspecified'}</dd>
             </div>
             <div>
               <dt>Pricing</dt>
               <dd>
                 {d.isFree === true
-                  ? 'Free facility'
+                  ? 'Free amenity'
                   : typeof d.pricePerDay === 'number'
                     ? money(d.pricePerDay) + ' per day'
                     : 'Unspecified'}
@@ -2657,17 +2668,35 @@ export function CommunityPage() {
     </>
   );
 }
+function AmenityReconciliationPage({ s, initialBookingId }: { s: Session; initialBookingId: string }) {
+  const [revision, setRevision] = useState(0);
+  const bookings = useRows(s, 'bookings', revision);
+  return <>
+    <header className="page-header">
+      <div>
+        <p className="eyebrow">{s.community?.name}</p>
+        <h1>Amenity reconciliation &amp; refunds</h1>
+      </div>
+      <Link className="outline-link" to={pageBase(s) + 'facilities'}>Back to Amenities</Link>
+    </header>
+    <FacilityReconciliation key={s.community?.id + ':' + initialBookingId} session={s}
+      bookings={bookings.rows} bookingsLoading={bookings.loading} bookingsError={!!bookings.error}
+      initialBookingId={initialBookingId} onChanged={() => setRevision(n => n + 1)} />
+  </>;
+}
 export function ReportsPage() {
   const { session: s } = useAuth();
+  const [reportParams] = useSearchParams();
+  const { hash } = useLocation();
+  // Keep existing saved refund links working without placing payment actions in Reports.
+  if (s?.role === 'admin' && (reportParams.has('reconcileBooking') || hash === '#facility-reconciliation')) {
+    const bookingId = reportParams.get('reconcileBooking');
+    return <Navigate replace to={pageBase(s) + 'facilities?reconciliation=1' +
+      (bookingId ? '&reconcileBooking=' + encodeURIComponent(bookingId) : '')} />;
+  }
   return s ? <ReportData s={s} /> : null;
 }
 function ReportData({ s }: { s: Session }) {
-  const [reportParams] = useSearchParams();
-  const linkedBookingId = reportParams.get('reconcileBooking') || '';
-  useEffect(() => {
-    if (linkedBookingId) document.getElementById('facility-reconciliation')?.scrollIntoView({block:'start'});
-  }, [linkedBookingId]);
-  const [reconciliationRevision, setReconciliationRevision] = useState(0);
   const bills = useRows(s, 'billing'),
     residents = useRows(s, 'residents'),
     visitors = useRows(s, 'visitors'),
@@ -2901,7 +2930,7 @@ function ReportData({ s }: { s: Session }) {
     return () => {
       if (requestId.current === id) requestId.current += 1;
     };
-  }, [s, communityId, billingPeriod, requestKey, reconciliationRevision]);
+  }, [s, communityId, billingPeriod, requestKey]);
 
   const visibleFinancialState =
     financialState.key === requestKey
@@ -2923,12 +2952,12 @@ function ReportData({ s }: { s: Session }) {
       ['paid count', report.liabilitySummary.statusCounts.paid],
       ['overdue count', report.liabilitySummary.statusCounts.overdue],
       ['gross collections minor', report.collectionActivity.totalReceivedMinor],
-      ['facility refunds minor', report.facilityRefundActivity?.facilityRefundsMinor ?? 'Unavailable'],
+      ['amenity refunds minor', report.facilityRefundActivity?.facilityRefundsMinor ?? 'Unavailable'],
       ['net collections minor', report.facilityRefundActivity?.netCollectionsMinor ?? 'Unavailable'],
-      ['unreported facility receipts minor', report.unreportedFacilityActivity?.receivedMinor ?? 'Unavailable'],
-      ['unreported facility refunds minor', report.unreportedFacilityActivity?.refundedMinor ?? 'Unavailable'],
-      ['unreported facility net cash movement minor', report.unreportedFacilityActivity?.netMovementMinor ?? 'Unavailable'],
-      ['outstanding refundable facility liabilities minor', report.unreportedFacilityActivity?.outstandingRefundableMinor ?? 'Unavailable'],
+      ['unreported amenity receipts minor', report.unreportedFacilityActivity?.receivedMinor ?? 'Unavailable'],
+      ['unreported amenity refunds minor', report.unreportedFacilityActivity?.refundedMinor ?? 'Unavailable'],
+      ['unreported amenity net cash movement minor', report.unreportedFacilityActivity?.netMovementMinor ?? 'Unavailable'],
+      ['outstanding refundable amenity liabilities minor', report.unreportedFacilityActivity?.outstandingRefundableMinor ?? 'Unavailable'],
       ['transaction count', report.collectionActivity.transactionCount],
       ['upi count', report.collectionActivity.methods.upi.count],
       ['upi amount minor', report.collectionActivity.methods.upi.totalMinor],
@@ -2979,7 +3008,6 @@ function ReportData({ s }: { s: Session }) {
         <span>Jump to section</span>
         {[
           ['financial-overview', 'Financial overview'],
-          ['facility-reconciliation', 'Expired booking payments'],
           ['resident-statements', 'Resident financial report'],
           ['community-overview', 'Community overview'],
         ].map(([id, label]) => <a key={id} href={'#' + id} onClick={event => {
@@ -3034,7 +3062,6 @@ function ReportData({ s }: { s: Session }) {
           <FinancialReportDashboard report={visibleFinancialState.report} />
         )}
       </section>
-      <FacilityReconciliation key={s.community?.id} session={s} bookings={bookings.rows} bookingsLoading={bookings.loading} bookingsError={!!bookings.error} initialBookingId={linkedBookingId} onChanged={() => setReconciliationRevision(n => n + 1)} />
       <section id="resident-statements" className="financial-report reports-section" aria-labelledby="resident-report-title">
         <header className="financial-report-header">
           <div><p className="eyebrow">Resident statements</p><h2 id="resident-report-title">Resident financial report</h2><p>Choose a report type and reporting date range.</p></div>
@@ -3049,7 +3076,7 @@ function ReportData({ s }: { s: Session }) {
           {!selectedResident && <div className="financial-report-residents" role="listbox" aria-label="Residents">{matchingResidents.map((row) => <button type="button" role="option" aria-selected={false} key={row.residentId} onClick={() => {setSelectedResidentId(row.residentId); setResidentSearch(`${row.identity.name} · ${row.identity.phone} · ${row.identity.unit} · ${row.identity.deleted ? 'Deleted' : 'Active'}`); setDetailedReport(null);}}>{row.identity.name || 'Resident'} · {row.identity.phone || 'Phone unavailable'} · {row.identity.unit || 'Unit unavailable'} · {row.identity.deleted ? 'Deleted' : 'Active'}</button>)}</div>}
         </div>}
         <div className="financial-report-actions">{(reportMode === 'all' || selectedResident) && <button className="primary" disabled={detailedLoading || (!!fromDate && !!toDate && toDate < fromDate)} onClick={() => void generateDetailedReport()}>{detailedLoading ? 'Generating…' : 'Generate Report'}</button>}</div>
-        {detailedReport && visibleRows.map(row => <p key={row.residentId}>{row.identity.name}: {facilityReportText(row.facilityRefundActivity)}{row.facilityRefundActivity?.refunds?.map(refund=><span key={String(refund.id)}> · Facility refund INR {(Number(refund.amountMinor)/100).toFixed(2)} · {String(refund.payoutMethod)} · Bill {String(refund.billId)} · {new Date(Number(refund.payoutAtMs)).toISOString()}</span>)}</p>)}
+        {detailedReport && visibleRows.map(row => <p key={row.residentId}>{row.identity.name}: {facilityReportText(row.facilityRefundActivity)}{row.facilityRefundActivity?.refunds?.map(refund=><span key={String(refund.id)}> · Amenity refund INR {(Number(refund.amountMinor)/100).toFixed(2)} · {String(refund.payoutMethod)} · Bill {String(refund.billId)} · {new Date(Number(refund.payoutAtMs)).toISOString()}</span>)}</p>)}
         {detailedReport && <div className="financial-report-actions report-filters">
           <label><span>Search resident, unit or description</span><input aria-label="Search dues" value={duesSearch} onChange={(event) => setDuesSearch(event.target.value)} /></label>
           <label><span>Charge category</span><select aria-label="Charge category" value={chargeFilter} onChange={(event) => setChargeFilter(event.target.value)}><option value="all">All categories</option>{chargeCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
@@ -3223,8 +3250,8 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
 
   return (
     <div className="financial-report-content">
-      <section className="reports-refundable-summary" aria-label="Expired facility payment reconciliation totals">
-        <h3>Refundable facility receipts — separate from billing income</h3>
+      <section className="reports-refundable-summary" aria-label="Expired amenity payment reconciliation totals">
+        <h3>Refundable amenity receipts — separate from billing income</h3>
         {report.unreportedFacilityActivity ? <p>Received: {formatInrMinorUnits(report.unreportedFacilityActivity.receivedMinor)} · Refunded: {formatInrMinorUnits(report.unreportedFacilityActivity.refundedMinor)} · Net cash movement: {formatInrMinorUnits(report.unreportedFacilityActivity.netMovementMinor)} · Refundable liability at period end: {formatInrMinorUnits(report.unreportedFacilityActivity.outstandingRefundableMinor)}</p> : <p>Reconciliation totals unavailable.</p>}
       </section>
       <div className="financial-report-kpis" aria-label="Financial highlights">
@@ -3238,7 +3265,7 @@ function FinancialReportDashboard({ report }: { report: BillingV2FinancialReport
           {report.facilityRefundActivity ? (
             <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #e4ebf6', paddingTop: 10, fontSize: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
-                <span>Facility refunds</span>
+                <span>Amenity refunds</span>
                 <b>{formatInrMinorUnits(report.facilityRefundActivity.facilityRefundsMinor)}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, borderTop: '1px solid #e4ebf6', paddingTop: 8, color: '#166b50', fontWeight: 700 }}>

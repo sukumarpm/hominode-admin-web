@@ -16,7 +16,7 @@ type Context = { conversionPending?: boolean; payableInstallments?:number[]; pla
 type Entitlement = CommunityEntitlement & { contractEndsAtMs?: number | null };
 const date = (ms?: number | null) => ms == null ? 'No fixed date' : new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const capacityLabels: Record<string, string> = { maxBuildings: 'Buildings', maxUnits: 'Residential units', maxFacilities: 'Facilities', maxParkingSlots: 'Parking slots', maxStaffVendors: 'Staff / vendors / security', maxAdminMobileDevices: 'Admin mobile installations', maxSecurityMobileDevices: 'Security mobile installations', maxCommunityBankAccounts: 'Community bank accounts' };
+const capacityLabels: Record<string, string> = { maxBuildings: 'Buildings', maxUnits: 'Residential units', maxFacilities: 'Amenities', maxParkingSlots: 'Parking slots', maxStaffVendors: 'Staff / vendors / security', maxAdminMobileDevices: 'Admin mobile installations', maxSecurityMobileDevices: 'Security mobile installations', maxCommunityBankAccounts: 'Community bank accounts' };
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Operation could not be completed.';
 
 

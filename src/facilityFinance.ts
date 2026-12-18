@@ -32,6 +32,6 @@ export function refundActivity(value: unknown) {
 
 export function facilityReportText(v: ReturnType<typeof refundActivity>) {
   return v
-    ? `Gross collections: INR ${(v.grossReceivedMinor / 100).toFixed(2)} · Facility refunds: INR ${(v.facilityRefundsMinor / 100).toFixed(2)} · Net collections: INR ${(v.netCollectionsMinor / 100).toFixed(2)}`
+    ? `Gross collections: INR ${(v.grossReceivedMinor / 100).toFixed(2)} · Amenity refunds: INR ${(v.facilityRefundsMinor / 100).toFixed(2)} · Net collections: INR ${(v.netCollectionsMinor / 100).toFixed(2)}`
     : 'Refund reporting unavailable';
 }

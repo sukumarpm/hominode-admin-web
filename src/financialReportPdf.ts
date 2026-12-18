@@ -141,7 +141,7 @@ export async function createFinancialReportPdf(input: FinancialPdfInput): Promis
     doc.setFontSize(8); doc.text(text, margin, bodyY, {maxWidth: pageWidth-margin*2}); bodyY += 10;
     for (const refund of row.facilityRefundActivity?.refunds ?? []) {
       if (bodyY > doc.internal.pageSize.getHeight()-20) {doc.addPage();bodyY=20;}
-      doc.text(`Facility refund ${refund.id}: INR ${(Number(refund.amountMinor)/100).toFixed(2)}; ${refund.payoutMethod}; ${new Date(Number(refund.payoutAtMs)).toISOString()}`,margin,bodyY,{maxWidth:pageWidth-margin*2});bodyY+=8;
+      doc.text(`Amenity refund ${refund.id}: INR ${(Number(refund.amountMinor)/100).toFixed(2)}; ${refund.payoutMethod}; ${new Date(Number(refund.payoutAtMs)).toISOString()}`,margin,bodyY,{maxWidth:pageWidth-margin*2});bodyY+=8;
     }
   }
   if (mode === 'all') {

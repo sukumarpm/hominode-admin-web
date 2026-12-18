@@ -9,8 +9,8 @@ type Quote = {settings:Settings; configured:boolean; outstandingMinor:number; qu
 const date=(ms:number)=>new Date(ms).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'});
 const money=(minor:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(minor/100);
 
-export function SubscriptionRenewalSettings({communityId,contractStartsAtMs,contractEndsAtMs,onActivated,disabled}:{
-  communityId:string;contractStartsAtMs:number;contractEndsAtMs:number;onActivated:()=>void;disabled:boolean;
+export function SubscriptionRenewalSettings({communityId,contractStartsAtMs,contractEndsAtMs,onActivated,onChanged,disabled}:{
+  communityId:string;contractStartsAtMs:number;contractEndsAtMs:number;onActivated:()=>void;onChanged?:()=>void;disabled:boolean;
 }) {
   const [saved,setSaved]=useState<Quote|null>(null);
   const [quote,setQuote]=useState<Quote|null>(null);
@@ -54,6 +54,7 @@ export function SubscriptionRenewalSettings({communityId,contractStartsAtMs,cont
     try{
       const r=await call<Quote>('configureCommercialSubscriptionRenewal',{...base,action:'save',mode,paymentSchedule:schedule,discountBps});
       setSaved(r);setQuote(r);setMessage(mode==='automatic'?'Automatic renewal settings saved.':'Manual renewal prepared. You can edit the settings before activation.');
+      onChanged?.();
     }catch(e){setError(e instanceof Error?e.message:'Renewal settings could not be saved.');}
     finally{setBusy(false);}
   }

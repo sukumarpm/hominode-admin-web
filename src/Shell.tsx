@@ -75,7 +75,7 @@ function AuthenticatedShell({
   const navigation = (items: Navigation[]) => (
     <nav aria-label="Main navigation">
       {items.map(({ path, label, icon: Icon }) => (
-        <NavLink key={path} to={base + path} end>
+        <NavLink key={path} to={base + path} end={!(s.role === 'superAdmin' && path === 'communities')}>
           <Icon size={21} />
           <span>{label}</span>
         </NavLink>

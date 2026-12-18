@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { call } from './firebase';
-import { SubscriptionPaymentSettings } from './SubscriptionPaymentSettings';
 import { SubscriptionPaymentReview } from './SubscriptionPaymentReview';
 import { SubscriptionRenewalSettings } from './SubscriptionRenewalSettings';
 import { PromotionalConversionSettings } from './PromotionalConversionSettings';
@@ -41,7 +40,11 @@ function rupeesToMinor(raw: string): number {
   return Number.isSafeInteger(minor) ? minor : NaN;
 }
 
-export function CommercialSubscriptionPanel({ communityId }: { communityId: string }) {
+export type CommunityDetailTab = 'overview' | 'subscription' | 'payments' | 'renewal' | 'capacity';
+
+export function CommercialSubscriptionPanel({ communityId, tab, navigation, overview }: {
+  communityId: string; tab: CommunityDetailTab; navigation: ReactNode; overview: ReactNode;
+}) {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [details, setDetails] = useState<CommercialDetails | null>(null);
   const [deviceCounts, setDeviceCounts] = useState<DeviceCounts | null>(null);
@@ -176,8 +179,16 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
     setDeviceCounts(current => current ? { ...current, [role]: result } : current);
   }
   async function refreshDetails() {
-    const result = await call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId });
-    setDetails(result);
+    setDetailsLoading(true);
+    try {
+      const result = await call<CommercialDetails>('getCommercialSubscriptionDetails', { communityId });
+      setDetails(result);
+    } catch (error) {
+      setDetails(null);
+      throw error;
+    } finally {
+      setDetailsLoading(false);
+    }
   }
   function beginDeadline(item: Obligation) {
     setInstallment(String(item.installment)); setNewDeadline(''); setDeadlineEditing(true);
@@ -231,121 +242,672 @@ export function CommercialSubscriptionPanel({ communityId }: { communityId: stri
       setMessage('Current subscription terms updated.'); setRevision(n => n + 1);
     } catch(e) { setQuote(null); setTermsFeedback(e instanceof Error ? e.message : 'Save failed.'); }
   }
-  if (loading) return <section><h3>Subscription</h3><p>Loading…</p></section>;
+
   const commercial = subscription?.schemaVersion === 2;
   const outstanding = details?.obligations.reduce((sum, item) => sum + item.outstandingMinor, 0) ?? 0;
   const renewalPrepared = details?.renewal?.state === 'prepared';
   const expired = !!details && Date.now() >= details.contractEndsAtMs;
-  return <section className="commercial-subscription-panel">
-    <div className="commercial-subscription-heading">
-      <h3>Subscription</h3>
-      <button disabled={busy} onClick={() => setRevision(n => n + 1)}>Refresh subscription</button>
-    </div>
-    {error && <p role="alert">{error}</p>}
-    {message && <p role="status">{message}</p>}
-    {subscription && <div className="commercial-subscription-summary">
-      <div className="commercial-subscription-heading"><strong>{subscription.planName}</strong><span className={'pill ' + subscription.status.toLowerCase()}>{subscription.status}</span></div>
-      <dl className="commercial-subscription-facts"><div><dt>Started</dt><dd>{date(subscription.startsAtMs)}</dd></div><div><dt>{commercial ? 'Contract ends' : 'Ends'}</dt><dd>{date(commercial ? subscription.contractEndsAtMs : subscription.endsAtMs)}</dd></div></dl>
-    </div>}
-    {subscription && !commercial && <p>Legacy subscription. Commercial migration is not enabled.</p>}
-    {commercial && subscription && <>
-      <div className="commercial-subscription-heading"><h4>Capacity limits</h4><button disabled={busy} onClick={beginEdit}>Edit capacity limits</button></div>
-      <dl className="commercial-subscription-limits">{Object.entries(capacities).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Object.prototype.hasOwnProperty.call(subscription.limits, key) ? String(subscription.limits[key] ?? 'Unlimited') : 'Not available'}</dd></div>)}</dl>
-      <dl className="commercial-subscription-limits"><div><dt>New bills</dt><dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd></div><div><dt>Paid bookings</dt><dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd></div></dl>
-      <h4>Mobile app installations</h4>
-      <p>Counts show active registered installations. Uninstalling an app alone does not release its device slot.</p>
-      <div className="commercial-subscription-limits">
-        <div><dt>Admin app installations</dt><dd>{deviceCounts ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
-        <div><dt>Security app installations</dt><dd>{deviceCounts ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited') : deviceCountsLoading ? 'Loading' : 'Unavailable'}</dd></div>
-      </div>
-      <div className="button-row">
-        <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>Manage Admin devices</button>
-        <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>Manage Security devices</button>
-      </div>
-      {subscription.planId === 'promotional' && <PromotionalConversionSettings key={communityId+'/'+revision} communityId={communityId} />}
-      {subscription.planId !== 'promotional' && <>
-      <h4>Subscription payments</h4>
-      {detailsLoading && <p role="status">Loading payment details…</p>}
-      {details && <>
-        <p>Total contract amount: <strong>{money(details.price.totalMinor)}</strong> · Outstanding: <strong>{money(outstanding)}</strong></p>
-        <dl className="commercial-subscription-limits">
-          {details.obligations.map(item => <div key={item.installment}>
-            <dt>{details.price.paymentSchedule === 'yearly' ? 'Annual payment' : item.installment === 1 ? 'First half-yearly payment' : 'Second half-yearly payment'} · {item.paymentStatus.replaceAll('_', ' ')}</dt>
-            <dd>{money(item.verifiedPaidMinor)} paid / {money(item.amountMinor)} · {money(item.outstandingMinor)} due · Due {date(item.dueAtMs)}</dd>
-            {item.outstandingMinor > 0 && !expired && details.status === 'active' && <button type="button" disabled={busy || detailsLoading} onClick={() => beginDeadline(item)}>Extend payment deadline</button>}
-          </div>)}
+  const paidPlan = commercial && subscription?.planId !== 'promotional';
+  const unavailable = loading || detailsLoading ? 'Loading…' : 'Unavailable';
+  return (
+    <section className="commercial-subscription-panel community-subscription-panel">
+      <div className="community-subscription-overview">
+        <div className="commercial-subscription-heading">
+          <h2>Subscription overview</h2>
+          <button type="button" disabled={busy || loading || detailsLoading} onClick={() => setRevision((n) => n + 1)}>
+            Refresh subscription
+          </button>
+        </div>
+        <dl className="community-subscription-metrics">
+          <div>
+            <dt>Subscription</dt>
+            <dd>{loading ? 'Loading…' : (subscription?.planName ?? (error ? 'Unavailable' : 'Not assigned'))}</dd>
+            {!loading && subscription && (
+              <span className={'pill ' + subscription.status.toLowerCase()}>{subscription.status}</span>
+            )}
+          </div>
+          <div>
+            <dt>Contract expiry</dt>
+            <dd>
+              {loading
+                ? 'Loading…'
+                : subscription
+                  ? date(commercial ? subscription.contractEndsAtMs : subscription.endsAtMs)
+                  : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>Contract value</dt>
+            <dd>{loading ? 'Loading…' : details ? money(details.price.totalMinor) : commercial ? unavailable : '—'}</dd>
+          </div>
+          <div>
+            <dt>Outstanding</dt>
+            <dd className={details && outstanding > 0 ? 'community-outstanding' : undefined}>
+              {loading ? 'Loading…' : details ? money(outstanding) : commercial ? unavailable : '—'}
+            </dd>
+          </div>
         </dl>
-        {deadlineEditing && <div className="commercial-subscription-editor"><h4>Extend payment deadline</h4><p>Current deadline: {date(details.obligations.find(o => o.installment === Number(installment))?.dueAtMs)}. The subscription expiry, assigned schedule and payment amounts will not change.</p><label>New payment deadline (India time)<input type="date" value={newDeadline} disabled={busy} onChange={e => setNewDeadline(e.target.value)} /></label><div className="button-row"><button type="button" className="primary" disabled={busy || !newDeadline} onClick={() => void run(extendDeadline)}>Save deadline extension</button><button type="button" disabled={busy} onClick={() => {setDeadlineEditing(false); setNewDeadline('');}}>Cancel</button></div></div>}
-        {details.obligations.some(item => item.outstandingMinor > 0) && <p>Community Admin payment submissions are reviewed by a Super Admin before the balance changes.</p>}
-        {details.obligations.every(item => item.outstandingMinor === 0) && <p>All current contract installments are paid.</p>}
-        <p>Annual price: {money(details.price.annualPriceMinor)} · Discount: {details.price.discountBps / 100}% · Schedule: {details.price.paymentSchedule}</p>
-        {!expired && details.status === 'active' && !renewalPrepared && <button type="button" disabled={busy || detailsLoading || details.obligations.some(item => item.verifiedPaidMinor > 0)} onClick={beginTerms}>Edit subscription terms</button>}
-        {renewalPrepared && !expired && <p>Cancel the prepared renewal before editing current terms.</p>}
-        {termsEditing && <div className="commercial-subscription-editor">
-          <h4>Edit current subscription terms</h4>
-          <p>Annual price, plan, contract dates and capacity stay unchanged. Existing payment records or sent reminders block editing. Deadlines cannot be shortened.</p>
-          <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
-          <label>Discount (%)<input inputMode="decimal" value={termsDiscount} onChange={e => {setTermsDiscount(e.target.value);setQuote(null);setTermsFeedback('');}} /></label>
-          <label>Payment schedule<select value={termsSchedule} onChange={e => {setTermsSchedule(e.target.value as typeof termsSchedule);setQuote(null);setTermsFeedback('');}}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label>
-          <label>Installment 1 deadline (India time)<input type="date" value={firstDeadline} onChange={e => {setFirstDeadline(e.target.value);setQuote(null);setTermsFeedback('');}} /></label>
-          {termsSchedule === 'half-yearly' && <label>Installment 2 deadline (India time)<input type="date" value={secondDeadline} onChange={e => {setSecondDeadline(e.target.value);setQuote(null);setTermsFeedback('');}} /></label>}
-          <p>Leave a deadline blank to retain the existing or standard installment deadline. Enter a future deadline if the installment has a positive balance and its original deadline has passed.</p>
-          </fieldset>
-          <div className="button-row"><button type="button" disabled={busy} onClick={() => void run(previewTerms)}>Preview revised terms</button><button type="button" disabled={busy} onClick={() => {setTermsEditing(false);setQuote(null);}}>Cancel edit</button></div>
-          {quote && <><h4>Revised contract preview</h4><p>Annual price: {money(quote.price.annualPriceMinor)} · Discount: {money(quote.price.discountMinor)} · Surcharge: {money(quote.price.surchargeMinor)}</p><p>Total: <strong>{money(quote.price.totalMinor)}</strong></p>
-            <dl className="commercial-subscription-limits">{quote.obligations.map(item => <div key={item.installment}><dt>Installment {item.installment}</dt><dd>{money(item.amountMinor)} · Due {date(item.extendedDueAtMs ?? item.originalDueAtMs)}</dd></div>)}</dl>
-            <button type="button" className="primary" disabled={busy} onClick={() => void run(saveTerms)}>Save revised terms</button></>}
-          {termsFeedback && <p role="alert" style={{color:'#b91c1c'}}>{termsFeedback}</p>}
-        </div>}
-        <SubscriptionRenewalSettings key={communityId + '/' + details.contractStartsAtMs} communityId={communityId} contractStartsAtMs={details.contractStartsAtMs} contractEndsAtMs={details.contractEndsAtMs} disabled={busy || detailsLoading} onActivated={() => {setMessage('Renewal activated.');setRevision(n=>n+1);}} />
-      </>}
-        </>}
-    </>}
-    {!subscription && !error && <><p>No subscription assigned.</p><button disabled={busy} onClick={beginEdit}>Assign subscription</button></>}
-    {editing && <div className="commercial-subscription-editor">
-      {!commercial && <>
-        <label>Plan <select value={plan} disabled={busy} onChange={e => {setPlan(e.target.value);setAssignmentQuote(null);}}><option value="promotional">Promotional</option><option value="essential">Essential</option><option value="premium">Premium</option></select></label>
-        {plan !== 'promotional' && <><label>Payment schedule <select value={schedule} disabled={busy} onChange={e => {setSchedule(e.target.value);setAssignmentQuote(null);}}><option value="yearly">Yearly</option><option value="half-yearly">Half-yearly</option></select></label><label>Discount (%)<input value={discount} disabled={busy} inputMode="decimal" onChange={e => {setDiscount(e.target.value);setAssignmentQuote(null);}} /></label></>}
-        <label>Contract start (India time)<input type="date" min={indiaToday()} value={assignmentStart} disabled={busy} onChange={e => {setAssignmentStart(e.target.value);setAssignmentQuote(null);}} /></label>
-        <p>{plan === 'promotional' ? 'Free Essential access, no fixed expiry or subscription payments.' : 'Pricing is retrieved from central Subscription Pricing. The initial payment is due at contract start; overdue balances restrict new bills and paid bookings.'}</p>
-      </>}
-      <p>Blank uses plan default. Enter a whole number or unlimited. Lower limits do not delete existing records.</p>
-      <div className="commercial-subscription-inputs">{Object.entries(capacities).map(([key, label]) => <label key={key}>{label}<input value={values[key] ?? ''} disabled={busy} onChange={e => {setValues(v => ({ ...v, [key]: e.target.value }));setAssignmentQuote(null);}} /></label>)}</div>
-      {!commercial && assignmentQuote && <><h4>Assignment preview</h4>
-        <dl className="commercial-subscription-limits">
-          <div><dt>Contract start</dt><dd>{date(assignmentQuote.startsAtMs)}</dd></div>
-          <div><dt>Contract end</dt><dd>{date(assignmentQuote.endsAtMs)}</dd></div>
-          <div><dt>Standard annual price</dt><dd>{money(assignmentQuote.price.annualPriceMinor)}</dd></div>
-          <div><dt>Discount</dt><dd>{money(assignmentQuote.price.discountMinor)}</dd></div>
-          <div><dt>Surcharge</dt><dd>{money(assignmentQuote.price.surchargeMinor)}</dd></div>
-          <div><dt>Total</dt><dd>{money(assignmentQuote.price.totalMinor)}</dd></div>
-          {assignmentQuote.obligations.map(o => <div key={o.installment}><dt>{schedule === 'yearly' ? 'Annual payment' : o.installment === 1 ? 'First half-yearly payment' : 'Second half-yearly payment'}</dt><dd>{money(o.amountMinor)} · Due {date(o.originalDueAtMs)}</dd></div>)}
-          {Object.entries(capacities).map(([key,label]) => <div key={key}><dt>{label}</dt><dd>{assignmentQuote.limits[key] ?? 'Unlimited'}</dd></div>)}
-        </dl></>}
-      <div className="button-row">{!commercial && <button disabled={busy} onClick={() => void run(previewAssignment)}>Preview assignment</button>}
-      <button className="primary" disabled={busy || (!commercial && !assignmentQuote)} onClick={() => void run(save)}>{commercial ? 'Save limits' : 'Confirm assignment'}</button>
-      <button disabled={busy} onClick={() => {setEditing(false);setAssignmentQuote(null);}}>Cancel</button></div>
-    </div>}
-    {devices && <div className="commercial-subscription-editor">
-      <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} app installations</h4>
-      <p>Active: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}</p>
-      {devices.result.installations.length === 0 && <p>No registered installations.</p>}
-      {devices.result.installations.map(d => {
-        const deviceStatus = d.status ?? (d.revoked ? 'Revoked' : 'Active');
-        return <div className="commercial-subscription-device" key={d.installationKey}>
-          <p>{d.platform || 'Platform unavailable'} · Registered {dateTime(d.registeredAtMs)} · Last login {dateTime(d.lastActiveAtMs)} · Status: {deviceStatus} · Ref {d.installationKey.slice(-6)}</p>
-          {deviceStatus !== 'Revoked' && <button disabled={busy} onClick={() => {
-            if (window.confirm('Revoke this installation? Its slot will be freed. The device will be denied at its next backend authorization check.')) void run(async () => {
-              await call('revokeMobileInstallation', { communityId, role: devices.role, installationKey: d.installationKey });
-              await loadDevices(devices.role);
-              setMessage('Installation revoked. Its slot is available for another device.');
-            });
-          }}>Revoke installation</button>}
-        </div>;
-      })}
-      <button disabled={busy} onClick={() => setDevices(null)}>Close device list</button>
-    </div>}
-    <SubscriptionPaymentReview communityId={communityId} />
-    <SubscriptionPaymentSettings communityId={communityId} />
-  </section>;
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {navigation}
+      <div className="card community-tab-content">
+        {tab === 'overview' ? (
+          overview
+        ) : loading ? (
+          <p role="status">Loading subscription…</p>
+        ) : (
+          <>
+            {tab === 'subscription' && (
+              <>
+                <h2>Subscription</h2>
+                {subscription && (
+                  <div className="commercial-subscription-summary">
+                    <dl className="commercial-subscription-facts">
+                      <div>
+                        <dt>Started</dt>
+                        <dd>{date(subscription.startsAtMs)}</dd>
+                      </div>
+                      <div>
+                        <dt>{commercial ? 'Contract ends' : 'Ends'}</dt>
+                        <dd>{date(commercial ? subscription.contractEndsAtMs : subscription.endsAtMs)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+                {subscription && !commercial && <p>Legacy subscription. Commercial migration is not enabled.</p>}
+                {!subscription && !error && (
+                  <>
+                    <p>No subscription assigned.</p>
+                    <button disabled={busy} onClick={beginEdit}>
+                      Assign subscription
+                    </button>
+                  </>
+                )}
+                {commercial && subscription?.planId === 'promotional' && (
+                  <PromotionalConversionSettings key={communityId + '/' + revision} communityId={communityId} />
+                )}
+                {paidPlan && (
+                  <>
+                    {detailsLoading && <p role="status">Loading subscription terms…</p>}
+                    {details && (
+                      <>
+                        <dl className="commercial-subscription-limits">
+                          <div>
+                            <dt>Annual price</dt>
+                            <dd>{money(details.price.annualPriceMinor)}</dd>
+                          </div>
+                          <div>
+                            <dt>Discount</dt>
+                            <dd>
+                              {details.price.discountBps / 100}% ({money(details.price.discountMinor)})
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Surcharge</dt>
+                            <dd>{money(details.price.surchargeMinor)}</dd>
+                          </div>
+                          <div>
+                            <dt>Payment schedule</dt>
+                            <dd>
+                              {details.price.paymentSchedule === 'yearly'
+                                ? 'Yearly'
+                                : details.price.paymentSchedule === 'half-yearly'
+                                  ? 'Half-yearly'
+                                  : details.price.paymentSchedule}
+                            </dd>
+                          </div>
+                        </dl>
+                        {!expired && details.status === 'active' && !renewalPrepared && (
+                          <button
+                            type="button"
+                            disabled={
+                              busy || detailsLoading || details.obligations.some((item) => item.verifiedPaidMinor > 0)
+                            }
+                            onClick={beginTerms}
+                          >
+                            Edit subscription terms
+                          </button>
+                        )}
+                        {renewalPrepared && !expired && <p>Cancel the prepared renewal before editing current terms.</p>}
+                        {termsEditing && (
+                          <div className="commercial-subscription-editor">
+                            <h4>Edit current subscription terms</h4>
+                            <p>
+                              Annual price, plan, contract dates and capacity stay unchanged. Existing payment records or
+                              sent reminders block editing. Deadlines cannot be shortened.
+                            </p>
+                            <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
+                              <label>
+                                Discount (%)
+                                <input
+                                  inputMode="decimal"
+                                  value={termsDiscount}
+                                  onChange={(e) => {
+                                    setTermsDiscount(e.target.value);
+                                    setQuote(null);
+                                    setTermsFeedback('');
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                Payment schedule
+                                <select
+                                  value={termsSchedule}
+                                  onChange={(e) => {
+                                    setTermsSchedule(e.target.value as typeof termsSchedule);
+                                    setQuote(null);
+                                    setTermsFeedback('');
+                                  }}
+                                >
+                                  <option value="yearly">Yearly</option>
+                                  <option value="half-yearly">Half-yearly</option>
+                                </select>
+                              </label>
+                              <label>
+                                Installment 1 deadline (India time)
+                                <input
+                                  type="date"
+                                  value={firstDeadline}
+                                  onChange={(e) => {
+                                    setFirstDeadline(e.target.value);
+                                    setQuote(null);
+                                    setTermsFeedback('');
+                                  }}
+                                />
+                              </label>
+                              {termsSchedule === 'half-yearly' && (
+                                <label>
+                                  Installment 2 deadline (India time)
+                                  <input
+                                    type="date"
+                                    value={secondDeadline}
+                                    onChange={(e) => {
+                                      setSecondDeadline(e.target.value);
+                                      setQuote(null);
+                                      setTermsFeedback('');
+                                    }}
+                                  />
+                                </label>
+                              )}
+                              <p>
+                                Leave a deadline blank to retain the existing or standard installment deadline. Enter a
+                                future deadline if the installment has a positive balance and its original deadline has
+                                passed.
+                              </p>
+                            </fieldset>
+                            <div className="button-row">
+                              <button type="button" disabled={busy} onClick={() => void run(previewTerms)}>
+                                Preview revised terms
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setTermsEditing(false);
+                                  setQuote(null);
+                                }}
+                              >
+                                Cancel edit
+                              </button>
+                            </div>
+                            {quote && (
+                              <>
+                                <h4>Revised contract preview</h4>
+                                <p>
+                                  Annual price: {money(quote.price.annualPriceMinor)} · Discount:{' '}
+                                  {money(quote.price.discountMinor)} · Surcharge: {money(quote.price.surchargeMinor)}
+                                </p>
+                                <p>
+                                  Total: <strong>{money(quote.price.totalMinor)}</strong>
+                                </p>
+                                <dl className="commercial-subscription-limits">
+                                  {quote.obligations.map((item) => (
+                                    <div key={item.installment}>
+                                      <dt>Installment {item.installment}</dt>
+                                      <dd>
+                                        {money(item.amountMinor)} · Due{' '}
+                                        {date(item.extendedDueAtMs ?? item.originalDueAtMs)}
+                                      </dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                                <button
+                                  type="button"
+                                  className="primary"
+                                  disabled={busy}
+                                  onClick={() => void run(saveTerms)}
+                                >
+                                  Save revised terms
+                                </button>
+                              </>
+                            )}
+                            {termsFeedback && (
+                              <p role="alert" style={{ color: '#b91c1c' }}>
+                                {termsFeedback}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {tab === 'capacity' && (
+              <>
+                {commercial && subscription ? (
+                  <>
+                    <div className="commercial-subscription-heading">
+                      <h4>Capacity limits</h4>
+                      <button disabled={busy} onClick={beginEdit}>
+                        Edit capacity limits
+                      </button>
+                    </div>
+                    <dl className="commercial-subscription-limits">
+                      {Object.entries(capacities).map(([key, label]) => (
+                        <div key={key}>
+                          <dt>{label}</dt>
+                          <dd>
+                            {Object.prototype.hasOwnProperty.call(subscription.limits, key)
+                              ? String(subscription.limits[key] ?? 'Unlimited')
+                              : 'Not available'}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <dl className="commercial-subscription-limits">
+                      <div>
+                        <dt>New bills</dt>
+                        <dd>{subscription.features.newBillGeneration ? 'Enabled' : 'Restricted'}</dd>
+                      </div>
+                      <div>
+                        <dt>Paid bookings</dt>
+                        <dd>{subscription.features.paidFacilityBooking ? 'Enabled' : 'Restricted'}</dd>
+                      </div>
+                    </dl>
+                    <h4>Mobile app installations</h4>
+                    <p>
+                      Counts show active registered installations. Uninstalling an app alone does not release its device
+                      slot.
+                    </p>
+                    <dl className="commercial-subscription-limits">
+                      <div>
+                        <dt>Admin app installations</dt>
+                        <dd>
+                          {deviceCounts
+                            ? deviceCounts.admin.used + ' / ' + (deviceCounts.admin.limit ?? 'Unlimited')
+                            : deviceCountsLoading
+                              ? 'Loading'
+                              : 'Unavailable'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Security app installations</dt>
+                        <dd>
+                          {deviceCounts
+                            ? deviceCounts.security.used + ' / ' + (deviceCounts.security.limit ?? 'Unlimited')
+                            : deviceCountsLoading
+                              ? 'Loading'
+                              : 'Unavailable'}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="button-row">
+                      <button disabled={busy} onClick={() => void run(() => loadDevices('admin'))}>
+                        Manage Admin devices
+                      </button>
+                      <button disabled={busy} onClick={() => void run(() => loadDevices('security'))}>
+                        Manage Security devices
+                      </button>
+                    </div>
+                    {devices && (
+                      <div className="commercial-subscription-editor">
+                        <h4>{devices.role === 'admin' ? 'Admin' : 'Security'} app installations</h4>
+                        <p>
+                          Active: {devices.result.used} / {devices.result.limit ?? 'Unlimited'}
+                        </p>
+                        {devices.result.installations.length === 0 && <p>No registered installations.</p>}
+                        {devices.result.installations.map((d) => {
+                          const deviceStatus = d.status ?? (d.revoked ? 'Revoked' : 'Active');
+                          return (
+                            <div className="commercial-subscription-device" key={d.installationKey}>
+                              <p>
+                                {d.platform || 'Platform unavailable'} · Registered {dateTime(d.registeredAtMs)} · Last
+                                login {dateTime(d.lastActiveAtMs)} · Status: {deviceStatus} · Ref{' '}
+                                {d.installationKey.slice(-6)}
+                              </p>
+                              {deviceStatus !== 'Revoked' && (
+                                <button
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        'Revoke this installation? Its slot will be freed. The device will be denied at its next backend authorization check.',
+                                      )
+                                    )
+                                      void run(async () => {
+                                        await call('revokeMobileInstallation', {
+                                          communityId,
+                                          role: devices.role,
+                                          installationKey: d.installationKey,
+                                        });
+                                        await loadDevices(devices.role);
+                                        setMessage('Installation revoked. Its slot is available for another device.');
+                                      });
+                                  }}
+                                >
+                                  Revoke installation
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        <button disabled={busy} onClick={() => setDevices(null)}>
+                          Close device list
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p>Capacity and device management require a commercial subscription.</p>
+                )}
+              </>
+            )}
+            {tab === 'payments' && (
+              <>
+                {paidPlan ? (
+                  <>
+                    <h4>Subscription payments</h4>
+                    {detailsLoading && <p role="status">Loading payment details…</p>}
+                    {details && (
+                      <>
+                        <p>
+                          Total contract amount: <strong>{money(details.price.totalMinor)}</strong> · Outstanding:{' '}
+                          <strong>{money(outstanding)}</strong>
+                        </p>
+                        <dl className="commercial-subscription-limits">
+                          {details.obligations.map((item) => (
+                            <div key={item.installment}>
+                              <dt>
+                                {details.price.paymentSchedule === 'yearly'
+                                  ? 'Annual payment'
+                                  : item.installment === 1
+                                    ? 'First half-yearly payment'
+                                    : 'Second half-yearly payment'}{' '}
+                                · {item.paymentStatus.replaceAll('_', ' ')}
+                              </dt>
+                              <dd>
+                                {money(item.verifiedPaidMinor)} paid / {money(item.amountMinor)} ·{' '}
+                                {money(item.outstandingMinor)} due · Due {date(item.dueAtMs)}
+                              </dd>
+                              {item.outstandingMinor > 0 && !expired && details.status === 'active' && (
+                                <button
+                                  type="button"
+                                  disabled={busy || detailsLoading}
+                                  onClick={() => beginDeadline(item)}
+                                >
+                                  Extend payment deadline
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </dl>
+                        {deadlineEditing && (
+                          <div className="commercial-subscription-editor">
+                            <h4>Extend payment deadline</h4>
+                            <p>
+                              Current deadline:{' '}
+                              {date(details.obligations.find((o) => o.installment === Number(installment))?.dueAtMs)}. The
+                              subscription expiry, assigned schedule and payment amounts will not change.
+                            </p>
+                            <label>
+                              New payment deadline (India time)
+                              <input
+                                type="date"
+                                value={newDeadline}
+                                disabled={busy}
+                                onChange={(e) => setNewDeadline(e.target.value)}
+                              />
+                            </label>
+                            <div className="button-row">
+                              <button
+                                type="button"
+                                className="primary"
+                                disabled={busy || !newDeadline}
+                                onClick={() => void run(extendDeadline)}
+                              >
+                                Save deadline extension
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setDeadlineEditing(false);
+                                  setNewDeadline('');
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {details.obligations.some((item) => item.outstandingMinor > 0) && (
+                          <p>
+                            Community Admin payment submissions are reviewed by a Super Admin before the balance changes.
+                          </p>
+                        )}
+                        {details.obligations.every((item) => item.outstandingMinor === 0) && (
+                          <p>All current contract installments are paid.</p>
+                        )}
+                      </>
+                    )}{' '}
+                  </>
+                ) : (
+                  <p>No paid commercial subscription is assigned.</p>
+                )}
+                <SubscriptionPaymentReview
+                  communityId={communityId}
+                  onReviewed={commercial ? () => void run(refreshDetails) : undefined}
+                />
+              </>
+            )}
+            {tab === 'renewal' && (
+              <>
+                {paidPlan ? (
+                  details ? (
+                    <SubscriptionRenewalSettings
+                      key={communityId + '/' + details.contractStartsAtMs}
+                      communityId={communityId}
+                      contractStartsAtMs={details.contractStartsAtMs}
+                      contractEndsAtMs={details.contractEndsAtMs}
+                      disabled={busy || detailsLoading}
+                      onChanged={() => void run(refreshDetails)}
+                      onActivated={() => {
+                        setMessage('Renewal activated.');
+                        setRevision((n) => n + 1);
+                      }}
+                    />
+                  ) : (
+                    <p role="status">
+                      {detailsLoading ? 'Loading renewal details…' : 'Renewal details are unavailable.'}
+                    </p>
+                  )
+                ) : (
+                  <p>Renewal is available for paid commercial subscriptions.</p>
+                )}
+              </>
+            )}
+            {editing && (commercial ? tab === 'capacity' : tab === 'subscription') && (
+              <>
+                <div className="commercial-subscription-editor">
+                  {!commercial && (
+                    <>
+                      <label>
+                        Plan{' '}
+                        <select
+                          value={plan}
+                          disabled={busy}
+                          onChange={(e) => {
+                            setPlan(e.target.value);
+                            setAssignmentQuote(null);
+                          }}
+                        >
+                          <option value="promotional">Promotional</option>
+                          <option value="essential">Essential</option>
+                          <option value="premium">Premium</option>
+                        </select>
+                      </label>
+                      {plan !== 'promotional' && (
+                        <>
+                          <label>
+                            Payment schedule{' '}
+                            <select
+                              value={schedule}
+                              disabled={busy}
+                              onChange={(e) => {
+                                setSchedule(e.target.value);
+                                setAssignmentQuote(null);
+                              }}
+                            >
+                              <option value="yearly">Yearly</option>
+                              <option value="half-yearly">Half-yearly</option>
+                            </select>
+                          </label>
+                          <label>
+                            Discount (%)
+                            <input
+                              value={discount}
+                              disabled={busy}
+                              inputMode="decimal"
+                              onChange={(e) => {
+                                setDiscount(e.target.value);
+                                setAssignmentQuote(null);
+                              }}
+                            />
+                          </label>
+                        </>
+                      )}
+                      <label>
+                        Contract start (India time)
+                        <input
+                          type="date"
+                          min={indiaToday()}
+                          value={assignmentStart}
+                          disabled={busy}
+                          onChange={(e) => {
+                            setAssignmentStart(e.target.value);
+                            setAssignmentQuote(null);
+                          }}
+                        />
+                      </label>
+                      <p>
+                        {plan === 'promotional'
+                          ? 'Free Essential access, no fixed expiry or subscription payments.'
+                          : 'Pricing is retrieved from central Subscription Pricing. The initial payment is due at contract start; overdue balances restrict new bills and paid bookings.'}
+                      </p>
+                    </>
+                  )}
+                  <p>
+                    Blank uses plan default. Enter a whole number or unlimited. Lower limits do not delete existing
+                    records.
+                  </p>
+                  <div className="commercial-subscription-inputs">
+                    {Object.entries(capacities).map(([key, label]) => (
+                      <label key={key}>
+                        {label}
+                        <input
+                          value={values[key] ?? ''}
+                          disabled={busy}
+                          onChange={(e) => {
+                            setValues((v) => ({ ...v, [key]: e.target.value }));
+                            setAssignmentQuote(null);
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {!commercial && assignmentQuote && (
+                    <>
+                      <h4>Assignment preview</h4>
+                      <dl className="commercial-subscription-limits">
+                        <div>
+                          <dt>Contract start</dt>
+                          <dd>{date(assignmentQuote.startsAtMs)}</dd>
+                        </div>
+                        <div>
+                          <dt>Contract end</dt>
+                          <dd>{date(assignmentQuote.endsAtMs)}</dd>
+                        </div>
+                        <div>
+                          <dt>Standard annual price</dt>
+                          <dd>{money(assignmentQuote.price.annualPriceMinor)}</dd>
+                        </div>
+                        <div>
+                          <dt>Discount</dt>
+                          <dd>{money(assignmentQuote.price.discountMinor)}</dd>
+                        </div>
+                        <div>
+                          <dt>Surcharge</dt>
+                          <dd>{money(assignmentQuote.price.surchargeMinor)}</dd>
+                        </div>
+                        <div>
+                          <dt>Total</dt>
+                          <dd>{money(assignmentQuote.price.totalMinor)}</dd>
+                        </div>
+                        {assignmentQuote.obligations.map((o) => (
+                          <div key={o.installment}>
+                            <dt>
+                              {schedule === 'yearly'
+                                ? 'Annual payment'
+                                : o.installment === 1
+                                  ? 'First half-yearly payment'
+                                  : 'Second half-yearly payment'}
+                            </dt>
+                            <dd>
+                              {money(o.amountMinor)} · Due {date(o.originalDueAtMs)}
+                            </dd>
+                          </div>
+                        ))}
+                        {Object.entries(capacities).map(([key, label]) => (
+                          <div key={key}>
+                            <dt>{label}</dt>
+                            <dd>{assignmentQuote.limits[key] ?? 'Unlimited'}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </>
+                  )}
+                  <div className="button-row">
+                    {!commercial && (
+                      <button disabled={busy} onClick={() => void run(previewAssignment)}>
+                        Preview assignment
+                      </button>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={busy || (!commercial && !assignmentQuote)}
+                      onClick={() => void run(save)}
+                    >
+                      {commercial ? 'Save limits' : 'Confirm assignment'}
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        setEditing(false);
+                        setAssignmentQuote(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
 }

@@ -6,7 +6,6 @@ import { communityDate, communityTimeLabel } from './visitorPolicy';
 import { ModerationQueue } from './ModerationQueue';
 import { ProfilePhoto } from './privateImages';
 import { CommunityPhotoManager } from './CommunityPhotoManager';
-import { CommercialSubscriptionPanel } from './CommercialSubscriptionPanel';
 import {
   ArrowRight,
   Building2,
@@ -1305,22 +1304,28 @@ function ScopedModule({
                           : (module === 'visitors' ? communityDate(row.data.updatedAt ?? row.data.createdAt, s.community?.data.timeZone) : dateLabel(row.data.updatedAt ?? row.data.createdAt))}
                       </td>
                       <td>
-                        <button
-                          className="text-button"
-                          aria-label={'View ' + titleOf(row.data)}
-                          onClick={() =>
-                            setParams(
-                              module === 'payments'
-                                ? {
-                                  record: row.id,
-                                  recordSource: isV2PaymentProof(row.data) ? 'v2' : 'v1',
-                                }
-                                : { record: row.id },
-                            )
-                          }
-                        >
-                          View <ArrowRight size={15} />
-                        </button>
+                        {module === 'communities' && s.role === 'superAdmin' ? (
+                          <Link className="text-button" to={'/communities/' + encodeURIComponent(row.id)} aria-label={'View ' + titleOf(row.data)}>
+                            View <ArrowRight size={15} />
+                          </Link>
+                        ) : (
+                          <button
+                            className="text-button"
+                            aria-label={'View ' + titleOf(row.data)}
+                            onClick={() =>
+                              setParams(
+                                module === 'payments'
+                                  ? {
+                                    record: row.id,
+                                    recordSource: isV2PaymentProof(row.data) ? 'v2' : 'v1',
+                                  }
+                                  : { record: row.id },
+                              )
+                            }
+                          >
+                            View <ArrowRight size={15} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -2275,7 +2280,6 @@ function RecordDetails({
           {module === 'bookings' && s.role === 'admin' && eligibleExpiredBooking(d) && <BookingRefundSummary key={`${s.community?.id}/${row.id}`} session={s} bookingId={row.id}/>}
           {module === 'facilities' && <FacilityGallery data={d} title={titleOf(d)} />}
           {module === 'residents' && <ProfilePhoto data={d} name={titleOf(d)} large />}
-          {module === 'communities' && s.role === 'superAdmin' && <CommercialSubscriptionPanel key={row.id} communityId={row.id} />}
           {module === 'buildings' && (
             <CommunityPhotoManager
               key={`${s.uid}/${s.community?.id}/${row.id}`}

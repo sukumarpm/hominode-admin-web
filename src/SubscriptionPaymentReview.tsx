@@ -12,7 +12,7 @@ type Submission = {
 };
 const money = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
 
-export function SubscriptionPaymentReview({ communityId }: { communityId: string }) {
+export function SubscriptionPaymentReview({ communityId, onReviewed }: { communityId: string; onReviewed?: () => void }) {
   const [items, setItems] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -39,6 +39,7 @@ export function SubscriptionPaymentReview({ communityId }: { communityId: string
       await call('reviewCommercialSubscriptionPayment', { submissionId: item.submissionId, decision, ...(decision === 'reject' ? { reason: reason.trim() } : {}) });
       setRejection(null); setReason('');
       setMessage(decision === 'approve' ? 'Payment approved and receipt generated.' : 'Payment submission rejected.');
+      onReviewed?.();
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment review failed.'); }
     finally { setBusy(''); }

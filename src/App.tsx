@@ -16,6 +16,7 @@ import { Shell } from './Shell';
 import { SosPage } from './SosPage';
 import { AdminSubscriptionPage } from './AdminSubscriptionPage';
 import { SubscriptionPricingPage } from './SubscriptionPricingPage';
+import { CommunitiesPage, CommunityDetailsPage, SubscriptionSettingsPage } from './CommunityDetailsPage';
 import { SubscriptionReportsPage } from './SubscriptionReportsPage';
 import { canUseFeature } from './subscription';
 import { SubscriptionProvider, useSubscription } from './subscriptionContext';
@@ -286,7 +287,9 @@ export function App() {
               <Route path="sos" element={<SosPage />} />
             </Route>
             <Route element={<PlatformGuard />}>
-              <Route path="communities" element={<ModulePage module="communities" />} />
+              <Route path="communities" element={<CommunitiesPage />} />
+              <Route path="communities/:communityId" element={<CommunityDetailsPage />} />
+              <Route path="subscription-settings" element={<SubscriptionSettingsPage />} />
               <Route path="admins" element={<ModulePage module="admins" />} />
               <Route path="subscription-pricing" element={<SubscriptionPricingPage />} />
               <Route path="subscription-reports" element={<SubscriptionReportsPage />} />
